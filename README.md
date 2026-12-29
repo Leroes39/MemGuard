@@ -1,12 +1,14 @@
 # 内存小憩（MemGuard）
 
-**让内存歇一会儿。** 常驻托盘的 Windows 10 / 11 便携内存守护工具：自动整理可回收内存、启动游戏前预清理、游戏运行中保护游戏、支持虚拟内存自定义与选盘，并集成 JVM 监控（所有 Java 游戏/软件）与全应用泄漏/线程增长预警。本地运行、不联网、不遥测、不结束进程、不装驱动；**默认不注入 Agent/DLL、不读写游戏内存**（可选的 JVM Agent 需你在启动参数中显式加入）。
+**让内存歇一会儿。** 常驻托盘的 Windows 10 / 11 便携内存守护工具：自动整理可回收内存、启动游戏前预清理、游戏运行中保护游戏、支持虚拟内存自定义与选盘，并集成 JVM 监控（所有 Java 游戏/软件）与全应用泄漏/线程增长预警。本地运行、不自动联网、不遥测（仅在你手动点「检测更新」或运行 `--check-update` 时访问 GitHub Releases）、不结束进程、不装驱动；**默认不注入 Agent/DLL、不读写游戏内存**（可选的 JVM Agent 需你在启动参数中显式加入）。
 
 [![Latest release](https://img.shields.io/github/v/release/Leroes39/MemGuard?label=release)](https://github.com/Leroes39/MemGuard/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-2ea44f)](#下载与使用)
 [![Portable](https://img.shields.io/badge/portable-no%20install-1f6feb)](#下载与使用)
 
 **欢迎点个 [⭐ Star](https://github.com/Leroes39/MemGuard) 支持一下！** ｜ [下载最新版](https://github.com/Leroes39/MemGuard/releases/latest) · [详细使用说明](使用说明.md)
+
+> **v1.4.0 小更新**：设置页底部「项目与更新」和托盘「项目地址（GitHub）」入口；手动检测更新（`--check-update`）；OBS/直播、游戏制作、视频创作及常见 AI 客户端/本地模型默认不整理。见下文[项目与更新](#项目地址检测更新与多开守护v140-新增)。
 
 ![内存小憩 · 简洁页（初音未来主题）](shot-simple-miku.png)
 
@@ -92,7 +94,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
                      @{n='CPU_%';e={$_.PercentProcessorTime}}
 ```
 
-- 说明：约 21 MB 是 **v1.1.2** 的实测常驻私有工作集；v1.3.0 新增的 JVM 模块只在检测到 Java 进程时工作，未重新做长时间内存采样。随着界面/整理任务与运行时间波动，完整工作集与提交大小可能更高（见上表）。它不是“零占用”，但属于很轻量的托盘工具；如果后续版本能进一步降低，会继续优化。
+- 说明：约 21 MB 是 **v1.1.2** 的实测常驻私有工作集；v1.3.0 的 JVM 模块与 v1.4.0 的项目/更新卡片、直播/AI 保护未重新做长时间内存采样（21 MB 仍为 v1.1.2 口径）。随着界面/整理任务与运行时间波动，完整工作集与提交大小可能更高（见上表）。它不是“零占用”，但属于很轻量的托盘工具；如果后续版本能进一步降低，会继续优化。
 
 ## 已专项优化的游戏与办公软件
 
@@ -115,7 +117,13 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 | **AutoCAD 系列** | `acad`、`acadlt`、`acadstart`、`acadltstart`、`acwebbrowser` | 同上：周期深度维护、≥50MB 纳入、泄漏监测 |
 | **可自行增删** | 设置 → 游戏与保护 → 重点应用名单（每行/逗号/分号分隔） | 把任何办公软件进程名加入即可获得同样守护 |
 
-**如果你的游戏或办公软件需要特别优化，欢迎联系我**：B站 **路人酒九** ｜ GitHub Issues。告诉我软件名/进程名与使用场景，后续版本会考虑加入专项优化。
+### 直播 / 创作 / AI 多开（v1.4.0）
+
+- **默认不整理**：OBS、直播姬、常见直播伴侣；Unity / Unreal / UE4 / UE5 / Godot / RPG Maker / Ren'Py；剪映 / CapCut / Blender / DaVinci Resolve / Premiere；以及 ChatGPT / Claude / Cursor / Windsurf、Ollama / LM Studio / ComfyUI / Stable Diffusion WebUI / SillyTavern、Cherry Studio / Chatbox、豆包 / Kimi / 通义 / 元宝 / 文心一言 / 智谱清言 / 讯飞星火 / Trae 等常见 AI 客户端或本地模型工具（按进程名前缀保守匹配）。它们的工作集**不会被整理**，避免直播掉帧、模型重载或编辑器卡顿；不读内容/提示词、不注入。
+- **网页版 AI 平台**（浏览器标签里的可灵、即梦、网页版 ChatGPT/豆包等）没有独立进程，无法按平台单独识别，只能由浏览器自身和网页管理。
+- **多开不是泄漏**：同时开 5 个游戏制作 + 2 路直播 + 视觉小说 + 在线视频时，卡顿的根本原因是内存/显存/CPU 总量不够。清理/保护不能增加硬件资源；建议 32GB+ 内存、足够显存、关闭闲置工程与标签、降低直播码率/画质。漏掉的软件请加入「永不整理的进程名单」。
+
+**如果你的游戏、办公、创作或 AI 软件需要特别优化，欢迎联系我**：B站 **路人酒九** ｜ GitHub Issues。告诉我软件名/进程名与使用场景，后续版本会考虑加入专项优化。
 
 ## JVM 集成与全应用泄漏/线程守护（v1.3.0 新增）
 
@@ -143,6 +151,31 @@ v1.3.0 起，内存小憩会识别**所有 java.exe / javaw.exe**（Minecraft、
 - 所谓的“托管 GC”只能缓解垃圾堆积；如果 GC 后堆低点仍不断上涨或线程持续增长，通常是真实泄漏 → 需要修复/更新 Mod 或软件、合理设置 `-Xmx`，并保存后重启。MemGuard **不会自动注入 Agent、不会自动 GC（除非你显式启用 autoGc）、不会自动杀/重启游戏**。
 - JVM 21 虚拟线程可能不计入 ThreadMXBean；线程/堆增长告警是启发式，可能有正常波动带来的误报，请结合日志与 spark/JConsole 判断。
 - 参考社区反馈（Tamamo 等）：清理内存的 Mod 清不了垃圾线程；堆再大（80GB）也会周期性 OOM；本工具把“线程增长/堆低点上涨”做成预警，但真正修复仍需 Mod/软件作者或重启。
+
+## 项目地址、检测更新与多开守护（v1.4.0 新增）
+
+### 项目地址入口
+
+- 专业模式 → **设置** → 页面底部「项目与更新」→「项目地址」；
+- 或右键**托盘菜单** →「项目地址（GitHub）」；
+- 项目主页：<https://github.com/Leroes39/MemGuard> ｜ Releases：<https://github.com/Leroes39/MemGuard/releases>
+- CLI 的 `--help` 也会显示项目地址。按钮只打开默认浏览器访问上面的公开网址。
+
+### 检测更新（仅手动触发）
+
+- **界面**：专业模式 → 设置 → 页面底部「项目与更新」→「检测更新」；**CLI**：`tools\MemGuardCli.exe --check-update`。
+- 只有你点击按钮或运行命令时才会访问 GitHub Releases：先请求公开的 Releases API（`api.github.com`）；若 API 被限流或失败，会自动回退读取 `github.com/Leroes39/MemGuard/releases/latest` 的跳转页。最多等待约 10 秒。
+- 结果：显示当前版本与最新公开版本；发现新版本时显示下载页（`releases/tag/vX.Y.Z`）；已是最新则提示；失败时说明原因，并提示点「项目地址」手动查看。
+- **不自动检查、不后台轮询、不发送设备信息/使用数据、不遥测**；其他功能仍然本地运行。
+- CLI 退出码：`--check-update` 检测完成（无论是否发现新版）为 0；网络/接口失败为 1。
+- 注意：GitHub 在不同网络环境可能超时或被限流；此时工具会给出原因，不影响任何本地清理功能，可稍后重试或手动打开项目地址。
+
+### 直播 / 创作 / AI 多开守护
+
+- v1.4.0 起，MemGuard 默认**不整理**直播、游戏制作、视频创作与常见 AI 工具的工作集（即使“深度整理”也不动）：OBS / 直播姬 / 常见直播伴侣；Unity / Unreal / UE4 / UE5 / Godot / RPG Maker / Ren'Py；剪映 / CapCut / Blender / DaVinci Resolve / Premiere；ChatGPT / Claude / Cursor / Windsurf、Ollama / LM Studio / ComfyUI / Stable Diffusion WebUI / SillyTavern、Cherry Studio / Chatbox、豆包 / Kimi / 通义 / 元宝 / 文心一言 / 智谱清言 / 讯飞星火 / Trae 等（按进程名前缀保守匹配；未覆盖的请加入「永不整理的进程名单」）。
+- **只按进程名保护**：不读取聊天/提示词/模型/工程内容，不注入、不改变 GPU/编码/画质设置。
+- **网页版 AI 平台**（浏览器标签中的可灵、即梦、网页版 ChatGPT/豆包等）没有独立进程，无法按平台识别或单独优化；由浏览器与网页自身管理。
+- **诚实边界：多开卡顿不是内存泄漏。** 同时开多个游戏制作、两路直播、视觉小说、在线视频时，核心问题是物理内存、显存与 CPU 总量不足，任何清理工具都不能凭空增加资源。MemGuard 能做的是保护这些程序不被误整理、清理其他后台可回收内存；真正流畅需要 32GB+ 内存、足够显存、关闭闲置工程/标签/后台、降低直播码率与画质。**如果你的工作流本身超出现有硬件能力，请先升级内存/显存，而不是依赖清理工具。**
 
 ## 功能一览
 
@@ -180,6 +213,7 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 - **Q 弹按钮**：只让药丸背景/阴影弹性变化，文字与图标固定居中、不缩放不跳动。
 - 四开关：自动守护、游戏模式（手动）、开机自启、管理员模式偏好；关闭管理员模式后下次直启普通权限、不再弹 UAC，自启切换为启动项/计划任务。
 - 关闭窗口 = 最小化到托盘；右键托盘退出；第二实例会自动唤出已有窗口；支持 `--minimized`、`--no-elevate`、`--data-dir`。
+- **项目与更新（v1.4.0）**：设置页底部「项目地址」「检测更新」；托盘菜单「项目地址（GitHub）」；侧栏版本 v1.4.0。
 
 ## 下载与使用
 
@@ -219,7 +253,7 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 
 ### 数据与隐私
 
-- 完全本地运行：**不联网、不遥测、不上传任何数据**；没有账号、没有云端。
+- 默认本地运行：**不自动联网、不遥测、不上传任何数据**；没有账号、没有云端。只有你主动点击「检测更新」或运行 `--check-update` 时，才会向 GitHub Releases 请求公开版本信息（不发设备信息/使用数据）。
 - 默认不注入 Agent/DLL、不读写游戏内存、不装驱动、不结束进程；只调用 Windows 标准内存管理 API（`SetProcessWorkingSetSizeEx`、`EmptyWorkingSet`、`NtSetSystemInformation` 等）并读取 WMI 的只读信息。可选 JVM Agent 只在你手动加入启动参数时启用，仅通过标准 JMX 读取堆/GC/线程统计，不修改游戏类。
 - 不自动修改虚拟内存、不改注册表/电源计划/显卡设置；虚拟内存只在你在设置页确认后写入一次。
 - 纯个人项目，未做代码签名：Windows SmartScreen 可能提示“未知发布者”，请用 `tools\SHA256SUMS.txt` 校验后再运行。
@@ -233,12 +267,21 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 .\tools\MemGuardCli.exe --show-vmem
 .\tools\MemGuardCli.exe --jvm-status      # 所有 Java 进程：-Xmx 审计 / 堆 / GC / 线程
 .\tools\MemGuardCli.exe --jvm-gc          # 手动请求一次 GC（优先 Minecraft；可加 PID）
+.\tools\MemGuardCli.exe --check-update    # 手动检测 GitHub 最新版本（不写数据、不上传设备信息）
 .\tools\MemGuardCli.exe --dry-run deep
 .\tools\MemGuardCli.exe --selftest
 .\tools\MemGuardCli.exe --install-startup      # 需在程序根目录结构下运行（可找到上层 MemGuard.exe）
 ```
 
 ## 已验证 / 未验证（诚实声明）
+
+**v1.4.0 新增功能验证（2026-12-29，lead 后台实测；详细 QA 结果见发布记录）**
+
+- 内置自测 **17/17**（新增 UpdateChecker 版本解析/比较/状态文案、项目地址常量、直播/AI 保护与普通应用不误伤断言）。
+- 纯函数：`v1.5.0 > 1.4.0`、`v1.10.0 > 1.9.9`、相同版本不提示、`v1.4.0-rc1` 规范化；项目地址常量正确。
+- 真实网络：`--check-update` 在 GitHub API 返回 403 限流时自动回退 `releases/latest` 并成功解析最新公开版本（当时为 v1.3.0）；返回当前 v1.4.0、最新 v1.3.0、已是最新（当前开发版高于最新公开版）；API 失败路径不会崩溃，会输出原因并 exit 1。
+- 保护规则：`obs64`、`Livehime`、`Unity`、`UE4Editor`、`JianyingPro`、`blender`、`ChatGPT`、`Ollama`、`Cursor`、`Doubao`、`ComfyUI` 命中保护；`notepad`、`chrome` 不命中；ProcessSelector 对保护进程跳过（由 QA 独立回归）。
+- **未验证/说明**：真实 OBS/Unity/ChatGPT/ComfyUI 多开环境未做长时间实测；网页版 AI 平台无法按标签识别；新设置卡片 UI 的实际点击/视觉未做前台验收（QA 后台源码/编译验证）；GitHub 新版发布后的“发现新版本”分支需在发布后再次验证。
 
 **v1.3.0 新增功能验证（2026-12-29，Windows 10 Pro 22H2，受限模式）**
 
@@ -271,6 +314,12 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 - 不会修复内存泄漏、不会降低已提交内存、不会结束/自动重启游戏；即使清理了缓存，游戏自身持续增长仍需减模组/降画质/保存重启或加内存
 
 ## 更新日志
+
+### v1.4.0（2026-12-29）
+
+- **项目与更新**：设置页底部新增「项目与更新」卡片（版本、项目地址、状态）；新增「项目地址」按钮与托盘「项目地址（GitHub）」入口；新增手动「检测更新」（设置页按钮 / CLI `--check-update`），仅点击时访问 GitHub Releases，API 不可用时回退 `releases/latest`；发现新版显示下载页，不自动检查、不遥测。
+- **直播 / 创作 / AI 多开守护**：默认不整理 OBS/直播姬、Unity/Unreal/Godot/RPG Maker/Ren'Py、剪映/Blender/Resolve/Premiere、常见 AI 客户端与本地模型工具（ChatGPT、Claude、Cursor、Ollama、LM Studio、ComfyUI、ComfyUI/Stable Diffusion、Cherry Studio、豆包、Kimi、通义等）；仅按进程名保护，不读内容/不注入；漏网软件可加入「永不整理的进程名单」。
+- 文案与隐私说明同步：由“不联网”改为“不自动联网；仅手动检测更新时访问 GitHub Releases”；版本 1.4.0；新增 `--check-update` CLI。
 
 ### v1.3.0（2026-12-29）
 
