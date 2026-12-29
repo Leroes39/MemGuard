@@ -1,6 +1,6 @@
 # 内存小憩（MemGuard）
 
-**让内存歇一会儿。** 常驻托盘的 Windows 10 / 11 便携内存守护工具：自动整理可回收内存、启动游戏前预清理、游戏运行中保护游戏、支持虚拟内存自定义与选盘。本地运行、不联网、不遥测、不结束进程、不读写游戏内存、不装驱动。
+**让内存歇一会儿。** 常驻托盘的 Windows 10 / 11 便携内存守护工具：自动整理可回收内存、启动游戏前预清理、游戏运行中保护游戏、支持虚拟内存自定义与选盘，并集成 JVM 监控（所有 Java 游戏/软件）与全应用泄漏/线程增长预警。本地运行、不联网、不遥测、不结束进程、不装驱动；**默认不注入 Agent/DLL、不读写游戏内存**（可选的 JVM Agent 需你在启动参数中显式加入）。
 
 [![Latest release](https://img.shields.io/github/v/release/Leroes39/MemGuard?label=release)](https://github.com/Leroes39/MemGuard/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-2ea44f)](#下载与使用)
@@ -30,7 +30,7 @@
 
 界面默认是小白友好的**简洁模式**（大圆环 + 一键轻松 + 今日守护），也可以切到专业模式查看进程、阈值、日志、虚拟内存与全部高级设置。内置 7 套主题（多巴胺 / 蜜桃汽水 / 马卡龙 / 抹茶奶盖 / 海盐柠檬 / **初音未来** / 毛玻璃）。
 
-> 它不结束任何进程，不注入 DLL，不读写游戏内存，不自动改虚拟内存；清理只能回收“可回收的缓存与工作集”，**无法修复应用自身的内存泄漏，也不能降低已提交内存**。详见[边界与未验证项](#已验证--未验证诚实声明)。
+> 它不结束任何进程，默认不注入 DLL/Agent、不读写游戏内存（可选 JVM Agent 需你显式加入启动参数，仅通过 JMX 读取堆/GC/线程统计），不自动改虚拟内存；清理只能回收“可回收的缓存与工作集”，**无法修复应用自身的内存泄漏，也不能降低已提交内存**。JVM GC/Agent 也只做监控与手动 GC，不清存活线程/真实泄漏。详见[边界与未验证项](#已验证--未验证诚实声明)。
 
 ## 实测截图
 
@@ -92,7 +92,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
                      @{n='CPU_%';e={$_.PercentProcessorTime}}
 ```
 
-- 说明：约 21 MB 是常驻私有工作集；随着界面/整理任务与运行时间波动，完整工作集与提交大小可能更高（见上表）。它不是“零占用”，但属于很轻量的托盘工具；如果后续版本能进一步降低，会继续优化。
+- 说明：约 21 MB 是 **v1.1.2** 的实测常驻私有工作集；v1.3.0 新增的 JVM 模块只在检测到 Java 进程时工作，未重新做长时间内存采样。随着界面/整理任务与运行时间波动，完整工作集与提交大小可能更高（见上表）。它不是“零占用”，但属于很轻量的托盘工具；如果后续版本能进一步降低，会继续优化。
 
 ## 已专项优化的游戏与办公软件
 
@@ -105,7 +105,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 | **我的世界 Minecraft** | 基岩版 `minecraft.windows` / `minecraft`；Java 版 `javaw`/`java` 命令行含 minecraft/fabric/forge/neoforge/quilt/mojang（WMI 只读，10 秒缓存） | 启动前**深度预清理**；游戏阈值 84%→**81%**；**Java/基岩版游戏进程默认永不被整理**；保护模组辅助进程；占用提醒提前（≥4GB 且 ≥60%，或 ≥6GB） |
 | **其他游戏** | 可在游戏名单中增删 | 自动进入游戏模式：启动预清理（开启时）+ 阈值触发自动深度整理；**不整理游戏进程**、跳过前台与 Explorer；保护 EAC/BattlEye/反作弊与常见游戏辅助 |
 
-> 游戏专项在“自动识别游戏”开启时生效；所有自动整理（预清理、阈值、周期）均为深度整理（同一键轻松级）；游戏进程默认永不被整理，**不读/不写游戏内存、不注入、不杀进程**。
+> 游戏专项在“自动识别游戏”开启时生效；所有自动整理（预清理、阈值、周期）均为深度整理（同一键轻松级）；游戏进程默认永不被整理，默认**不读/不写游戏内存、不注入、不杀进程**（可选 JVM Agent 由你在启动参数中显式添加，仅读取 JMX 堆/GC/线程统计）。
 
 ### 办公软件
 
@@ -117,13 +117,40 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 
 **如果你的游戏或办公软件需要特别优化，欢迎联系我**：B站 **路人酒九** ｜ GitHub Issues。告诉我软件名/进程名与使用场景，后续版本会考虑加入专项优化。
 
+## JVM 集成与全应用泄漏/线程守护（v1.3.0 新增）
+
+### 所有 Java 进程，而不只是 Minecraft
+
+v1.3.0 起，内存小憩会识别**所有 java.exe / javaw.exe**（Minecraft、Minecraft 服务端、其他 Java 游戏/软件），并做三件事：
+
+1. **启动参数审计（无需设置）**：读取 `-Xmx` / `-Xms` / GC 类型 / `-javaagent`；当最大堆 ≥ 物理内存 62% 时提醒（例如 16GB 机器配 12GB 堆≈76%，建议约 ≤9.5GB、优先 8–10GB）；`-Xms=Xmx` 过大、已提交≫已用、堆使用率≥90% 也会给建议。**不改你的启动参数或游戏文件。**
+2. **JVM 堆 / GC / 线程遥测**：
+   - **推荐（无需 JDK）**：在启动参数加入 `-javaagent:"<程序目录>\tools\jvm\MemGuardJvmAgent.jar"`。Agent 每 2 秒把堆已用/已提交/最大、GC 次数/耗时、线程数与峰值写入 `%TEMP%\MemGuardJvmAgent-<pid>.stats`；MemGuard 自动读取并在简洁页/日志提醒。Agent 只读标准 JMX 指标，不修改游戏类、不联网、不结束 JVM。
+   - **已装 JDK**：Java 同目录/`JAVA_HOME`/PATH 有 `jcmd.exe` 时自动用 `jcmd <pid> GC.heap_info` 只读读取堆（无需 Agent）。
+   - 两者都没有时只做参数审计并在 `--jvm-status` 提示如何启用。
+3. **显式 GC + 可选托管 GC**：
+   - `tools\MemGuardCli.exe --jvm-status`：列出所有 Java 进程、堆/线程/GC、参数审计建议。
+   - `tools\MemGuardCli.exe --jvm-gc [PID]`：**你手动执行时**才触发一次 GC（不写 PID 时优先 Minecraft）；有 Agent 时写请求文件，有 jcmd 时执行 `jcmd <pid> GC.run`，并显示前后堆。
+   - **可选托管**：`-javaagent:"...\MemGuardJvmAgent.jar"=autoGc=88`（堆用到 88% 时由 Agent 最多每 60 秒 GC 一次；**默认关闭**，首次建议先只监控）。
+4. **全应用泄漏/线程增长预警（不止 JVM）**：
+   - 私有内存增长监测覆盖所有非系统用户进程（≥500MB 基线；重点应用/游戏仍 300MB）：约 ≥3 分钟增长 ≥300MB 且 ≥20% 时日志 WARN（15 分钟节流）。
+   - **线程数持续增长监测**覆盖所有用户进程（≥3 分钟线程数 +20 且 +20%）+ JVM 堆低点上涨告警（近 1 分钟最低点较 2–6 分钟前 ≥256MB 且 ≥20%）。
+   - 这些只是**尽早发现 + 给建议**；GC/工作集整理清不掉仍在运行的线程与被引用的对象。
+
+### 必须说清楚的边界
+
+- **GC 只回收垃圾对象**；线程、静态集合、native/元空间、仍被引用的对象不会被回收。**堆开再大也只是延后 OOM，不能修复泄漏。**
+- 所谓的“托管 GC”只能缓解垃圾堆积；如果 GC 后堆低点仍不断上涨或线程持续增长，通常是真实泄漏 → 需要修复/更新 Mod 或软件、合理设置 `-Xmx`，并保存后重启。MemGuard **不会自动注入 Agent、不会自动 GC（除非你显式启用 autoGc）、不会自动杀/重启游戏**。
+- JVM 21 虚拟线程可能不计入 ThreadMXBean；线程/堆增长告警是启发式，可能有正常波动带来的误报，请结合日志与 spark/JConsole 判断。
+- 参考社区反馈（Tamamo 等）：清理内存的 Mod 清不了垃圾线程；堆再大（80GB）也会周期性 OOM；本工具把“线程增长/堆低点上涨”做成预警，但真正修复仍需 Mod/软件作者或重启。
+
 ## 功能一览
 
 ### 自动整理：全部使用深度整理
 
 - 达到阈值（High/Critical）、到周期、重点应用维护、游戏启动预清理——**所有后台自动触发都执行深度整理（与“一键轻松”同级）**；“轻量整理”仅保留为手动按钮与 CLI `--clean light`。阈值冷却、无效退避与保护规则仍然生效。
 - **办公模式**深度整理可包含前台应用与 Shell（为了回收更充分）；**游戏模式**则跳过前台窗口、Explorer/开始菜单与游戏/反作弊/模组辅助进程。
-- 不结束任何进程、不自动重启/关机、不修改系统服务或注册表、不读写游戏内存。
+- 不结束任何进程、不自动重启/关机、不修改系统服务或注册表、默认不注入/不读写游戏内存；可选 JVM Agent 仅在显式启用时通过 JMX 读取堆/GC/线程统计。
 
 ### 游戏专项（不碰游戏）
 
@@ -131,7 +158,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 - **Apex Legends**（`r5apex*`）：启动深度预清理；阈值 84→81%；保护游戏与 EAC。
 - **我的世界**：支持基岩版 `minecraft.windows` 与 Java 版（`javaw/java` 命令行含 minecraft/fabric/forge/neoforge/quilt/mojang，WMI 只读 + 10 秒缓存）；阈值 84→81%；Java/基岩版进程动态保护、默认永不整理；提醒提前；保护模组辅助进程。
 - **所有游戏**：游戏进程默认**不被整理**（高级开关默认关闭）；EAC / GuardIT / BattlEye 等反作弊与常见游戏辅助均在保护名单；“游戏启动前预清理”先腾出后台与缓存。
-- **内存累积/泄漏监测**：对重点应用、游戏与动态保护进程监测私有内存，满足“≥3 分钟、增长≥300MB 且≥20%”时写一条日志提醒（15 分钟节流），**不会自动杀进程**；真泄漏只能靠保存重启/减模组/修复 Mod。
+- **全应用内存/线程泄漏监测（v1.3.0）**：私有内存增长监测扩展到所有非系统用户进程（基线 ≥500MB；重点应用/游戏仍 300MB），新增线程数持续增长告警；满足“≥3 分钟、增长≥300MB 且≥20%”写日志提醒（15 分钟节流），**不会自动杀进程**；真泄漏只能靠保存重启/减模组/修复 Mod。
 
 ### 办公重点应用
 
@@ -178,19 +205,22 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 ├─ MemGuard.exe          ← 主程序（日常只双击这个）
 ├─ 使用说明.md            ← 详细说明（文末附“快速上手”速查）
 ├─ tools\
-│  ├─ MemGuardCli.exe     ← 命令行工具（可选，排障/自动化）
-│  └─ SHA256SUMS.txt      ← 交付文件 SHA256 校验清单
+│  ├─ MemGuardCli.exe     ← 命令行工具（可选，排障/自动化；含 --jvm-status / --jvm-gc）
+│  ├─ SHA256SUMS.txt      ← 交付文件 SHA256 校验清单
+│  └─ jvm\
+│     ├─ MemGuardJvmAgent.jar  ← 可选 JVM Agent（监控堆/GC/线程；默认不加载）
+│     └─ README.txt            ← Agent 启用方法与边界
 └─ data\                  ← 你的配置/日志/统计（随使用生成）
 ```
 
 - 命令行工具已收进 `tools`，避免日常误点；`SHA256SUMS.txt` 同理，普通用户不用理会。
 - 命令行用法（在程序根目录）：`tools\MemGuardCli.exe --status`、`--dry-run deep`、`--selftest`、`--show-vmem`、`--clean deep` 等；详见 [使用说明](使用说明.md)。
-- 校验下载：`tools\SHA256SUMS.txt` 中的哈希相对程序根目录（`MemGuard.exe`、`tools/MemGuardCli.exe`、`使用说明.md`）。
+- 校验下载：`tools\SHA256SUMS.txt` 中的哈希相对程序根目录（`MemGuard.exe`、`tools/MemGuardCli.exe`、`使用说明.md`、`tools/jvm/MemGuardJvmAgent.jar`、`tools/jvm/README.txt`）。
 
 ### 数据与隐私
 
 - 完全本地运行：**不联网、不遥测、不上传任何数据**；没有账号、没有云端。
-- 不读写游戏内存、不注入、不装驱动、不结束进程；只调用 Windows 标准内存管理 API（`SetProcessWorkingSetSizeEx`、`EmptyWorkingSet`、`NtSetSystemInformation` 等）并读取 WMI 的只读信息。
+- 默认不注入 Agent/DLL、不读写游戏内存、不装驱动、不结束进程；只调用 Windows 标准内存管理 API（`SetProcessWorkingSetSizeEx`、`EmptyWorkingSet`、`NtSetSystemInformation` 等）并读取 WMI 的只读信息。可选 JVM Agent 只在你手动加入启动参数时启用，仅通过标准 JMX 读取堆/GC/线程统计，不修改游戏类。
 - 不自动修改虚拟内存、不改注册表/电源计划/显卡设置；虚拟内存只在你在设置页确认后写入一次。
 - 纯个人项目，未做代码签名：Windows SmartScreen 可能提示“未知发布者”，请用 `tools\SHA256SUMS.txt` 校验后再运行。
 
@@ -201,6 +231,8 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 .\tools\MemGuardCli.exe --version
 .\tools\MemGuardCli.exe --status
 .\tools\MemGuardCli.exe --show-vmem
+.\tools\MemGuardCli.exe --jvm-status      # 所有 Java 进程：-Xmx 审计 / 堆 / GC / 线程
+.\tools\MemGuardCli.exe --jvm-gc          # 手动请求一次 GC（优先 Minecraft；可加 PID）
 .\tools\MemGuardCli.exe --dry-run deep
 .\tools\MemGuardCli.exe --selftest
 .\tools\MemGuardCli.exe --install-startup      # 需在程序根目录结构下运行（可找到上层 MemGuard.exe）
@@ -208,7 +240,16 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 
 ## 已验证 / 未验证（诚实声明）
 
-**v1.1.2 后台回归（2026-12-29，Windows 10 Pro 22H2，受限模式）**
+**v1.3.0 新增功能验证（2026-12-29，Windows 10 Pro 22H2，受限模式）**
+
+- 内置自测 **17/17**（新增 JVM 参数解析、过大堆审计、G1/ZGC 堆解析、线程增长告警断言；未增加用例数）
+- 真实 **Microsoft OpenJDK 21** 测试进程实测：
+  - Agent 模式：`--jvm-status` 正确显示堆/线程/GC/来源=Agent；`--jvm-gc` 通过 Agent 执行（gcRequests 递增）；`autoGc=20` 触发自动 GC（autoGcRuns=1）
+  - jcmd 模式（无 Agent）：`--jvm-status` 读取 G1/ZGC 堆；`--jvm-gc` 执行 `GC.run` 并显示前后堆
+  - `-Xmx12G` / 16GB 机器审计命中（建议 ≤约 9.5GB），简洁页/日志提醒生成；无 Java 进程时 `--jvm-status` 正常提示
+- **未验证**：真实 Minecraft/整合包长时间运行、真实线程/堆泄漏场景、autoGc 对游戏帧率/停顿的影响、Agent 在各类启动器/反作弊环境下的兼容性；JVM 相关未做前台 UI 截图；完整 QA 回归结果见发布记录。
+
+**v1.1.2 后台回归（历史记录）**
 
 - 内置自测 `--selftest` **17/17**（全部通过）
 - 纯逻辑 harness **266/266**、夜之君临 **19/19**、引擎 **52/52**、启动异步 **4/4**、interval 真实周期 **4/4**
@@ -230,6 +271,12 @@ WPS / AutoCAD 系列（15 项默认名单，可自行增删）运行时，处于
 - 不会修复内存泄漏、不会降低已提交内存、不会结束/自动重启游戏；即使清理了缓存，游戏自身持续增长仍需减模组/降画质/保存重启或加内存
 
 ## 更新日志
+
+### v1.3.0（2026-12-29）
+
+- **JVM 集成**：识别所有 Java 进程，审计 `-Xmx/-Xms/GC/-javaagent`；支持 MemGuard JVM Agent 或 jcmd 读取堆/GC/线程；新增 `--jvm-status`、`--jvm-gc`（显式 GC）；Agent 可选 `autoGc` 阈值 GC（默认关闭）。
+- **所有游戏/软件的泄漏与线程监测**：私有内存增长监测扩展到所有非系统用户进程（≥500MB 基线）；新增线程数持续增长告警；JVM 堆低点上涨告警；简洁页 JVM/线程提醒。
+- 新增 `tools\jvm\MemGuardJvmAgent.jar`（可选 Agent，不自动注入）及说明；版本 1.3.0。
 
 ### v1.1.2（2026-12-29）
 
