@@ -6,13 +6,13 @@
 
 ### 主打：游戏 · JVM · AI 软件 / 直播创作多开的内存守护与泄漏预警
 
-[![Latest release](https://img.shields.io/github/v/release/Leroes39/MemGuard?label=release&color=2ea44f)](https://github.com/Leroes39/MemGuard/releases/latest) [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-2ea44f)](#下载与使用) [![Portable](https://img.shields.io/badge/portable-no%20install-1f6feb)](#下载与使用) [![JVM](https://img.shields.io/badge/JVM-monitor%20%2B%20GC-6f42c1)](#主打一jvm-集成与全应用泄漏--线程守护) [![AI & Creator](https://img.shields.io/badge/AI%20%2F%20Creator-protect-ff69b4)](#主打二ai--直播--创作多开守护v140-新增)
+[![Latest release](https://img.shields.io/github/v/release/Leroes39/MemGuard?label=release&color=2ea44f)](https://github.com/Leroes39/MemGuard/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE) [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-2ea44f)](#下载与使用) [![Portable](https://img.shields.io/badge/portable-no%20install-1f6feb)](#下载与使用) [![JVM](https://img.shields.io/badge/JVM-monitor%20%2B%20GC-6f42c1)](#主打一jvm-集成与全应用泄漏--线程守护) [![AI & Creator](https://img.shields.io/badge/AI%20%2F%20Creator-protect-ff69b4)](#主打二ai--直播--创作多开守护v140-新增)
 
 **欢迎点个 [⭐ Star](https://github.com/Leroes39/MemGuard) 支持一下！** ｜ [下载最新版](https://github.com/Leroes39/MemGuard/releases/latest) · [详细使用说明](使用说明.md) · [GitHub Issues](https://github.com/Leroes39/MemGuard/issues)
 
 <img src="shot-simple-miku.png" alt="内存小憩 · 简洁页（初音未来主题）" width="840" />
 
-<sub>当前版本 <b>v1.4.3</b> · 简洁页右上角可直接「检测更新」 · 发现新版弹出简洁更新日志，可稍后或立即直链下载 · 截图为早期版本界面</sub>
+<sub>当前版本 <b>v1.4.4</b> · 简洁页右上角可直接「检测更新」 · 发现新版弹出简洁更新日志，可稍后或立即直链下载 · 截图为早期版本界面</sub>
 
 </div>
 
@@ -32,7 +32,7 @@
 
 > **一句话定位：** 把“能安全解决的部分”做好——可回收的系统内存、JVM 垃圾回收、参数审计、可疑增长/线程预警、AI/创作工具不被误整理；**不制造“解决所有内存泄漏”的假象。**
 
-> **最新 v1.4.3**：内存优化——新增自身工作集回落机制（启动/清理后或自身工作集偏高时自动 Trim 自己，只清 MemGuard 自身），可见窗口启动后 1–15 秒约 11.4–18.7 MB，不再出现此前偶发的 70–90 MB 任务管理器读数。**v1.4.2**：发现新版本时弹出更新窗口，展示简洁更新日志与「稍后 / 立即更新」；点「立即更新」直接打开便携 ZIP 直链下载。**v1.4.1**：简洁页右上角新增「检测更新」按钮；**v1.4.0**：设置页「项目与更新」、托盘「项目地址（GitHub）」与直播/创作/AI 多开守护。
+> **最新 v1.4.4（已开源）**：项目以 **MIT License** 开源，源码位于 `src/`、`assets/` 与 `build.ps1` / `build-jvm-agent.ps1`；修复简洁页右上角「检测更新」按钮外的淡色方块（静态切片 + 主题 Pulse / 背景漂移动态同步，100%–200% 缩放离屏验证逐像素一致）；顺手清理自身 Process 句柄、修复 JvmInspector.Audit(null) 空引用、修正检测更新文案；使用说明精简为 11 节（不再包含更新历史）。**v1.4.3**：内存优化——新增自身工作集回落机制（启动/清理后或自身工作集偏高时自动 Trim 自己，只清 MemGuard 自身），可见窗口启动后 1–15 秒约 11.4–18.7 MB，不再出现此前偶发的 70–90 MB 任务管理器读数。**v1.4.2**：发现新版本时弹出更新窗口，展示简洁更新日志与「稍后 / 立即更新」；点「立即更新」直接打开便携 ZIP 直链下载。**v1.4.1**：简洁页右上角新增「检测更新」按钮；**v1.4.0**：设置页「项目与更新」、托盘「项目地址（GitHub）」与直播/创作/AI 多开守护。
 
 ---
 
@@ -262,7 +262,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 ```text
 内存小憩\
 ├─ MemGuard.exe          ← 主程序（日常只双击这个）
-├─ 使用说明.md            ← 详细说明（文末附“快速上手”速查）
+├─ 使用说明.md            ← 简洁使用说明（上手/功能/边界/FAQ）
 ├─ tools\
 │  ├─ MemGuardCli.exe     ← 命令行工具（可选，排障/自动化；含 --jvm-status / --jvm-gc）
 │  ├─ SHA256SUMS.txt      ← 交付文件 SHA256 校验清单
@@ -300,7 +300,47 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 
 ---
 
+## 开源与构建（MIT）
+
+本项目以 **MIT License** 开源，源码、构建脚本与公开文档都在本仓库：
+
+- `src/App`：WinForms 界面（简洁/专业模式、主题、设置、更新弹窗）
+- `src/Core`：引擎、内存整理、监控（JVM/泄漏/线程）、虚拟内存、配置/日志/自测
+- `src/Cli`：命令行工具 `MemGuardCli.exe`
+- `src/JvmAgent`：可选的 JVM Agent（Java 8 字节码，源码 `memguard/jvm/Agent.java`）
+- `assets/`：应用图标与可选 Agent 预编译 JAR；`build.ps1` / `build-jvm-agent.ps1`：构建脚本
+
+### 从源码构建
+
+环境：Windows 10/11 x64、.NET Framework 4.x（系统自带 `csc.exe`，无需 Visual Studio / NuGet）。
+
+```powershell
+# 在仓库根目录
+powershell -ExecutionPolicy Bypass -File .uild.ps1 -Target All
+# 输出：dist\MemGuard\MemGuard.exe 与 dist\MemGuard\tools\MemGuardCli.exe
+```
+
+可选 JVM Agent：仓库已带预编译的 `assets\jvm\MemGuardJvmAgent.jar`；如需从源码重建（需要 JDK 8+，设置 `JAVA_HOME` / PATH，或传 `-Jdk <JDK目录>`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .uild-jvm-agent.ps1
+```
+
+打包：将 `dist\MemGuard` 与根目录的 `使用说明.md` 一起压成便携版 ZIP 即可（`dist\MemGuard\tools\SHA256SUMS.txt` 可按交付文件重新生成）。
+
+> 公开源码不包含内部测试脚本/测试 JDK、QA 文档与仅本地使用的设备专项内容。发现构建或运行问题欢迎在 Issues 反馈；使用、修改、再分发请遵守 [MIT License](LICENSE)（保留版权与许可声明）。
+
+---
+
 ## 已验证 / 未验证（诚实声明）
+
+**v1.4.4 修复与开源（2026-12-30）**
+
+- 修复简洁页右上角「检测更新」按钮外的淡色方块：原因是 `Theme.PaintBackdrop` 内部先 `ResetTransform` 再从缓存 (0,0) 绘制整张页面背景，子控件自己的平移/缩放无效，按钮区域显示成页面左上角色块。新增 `Theme.PaintBackdropForChild(g, pageW, pageH, offsetX, offsetY)`，按 `(-Left,-Top)` 裁切当前页面背景缓存；`SimplePage.PaintUpdateButtonBackdrop` 改调它，胶囊按钮本身绘制不变。
+- 离屏逐像素验证：主题背景切片 vs 整页背景在 100% / 125% / 150% / 200% 缩放下 **diffs=0**；实际 PillButton 在 100% / 125% / 150% 下“药丸外 2px 抗锯齿外区域”与页面背景 **diffs=0**，药丸/图标/文字正常绘制。
+- 动态同步：主题切换的 Pulse 泛白（约 0.23 秒）与背景漂移（ambient 约 0.14 秒/帧）期间，`MainForm` 通过 `PageBase.OnBackdropRefreshed` 让按钮随页面重绘；`PaintBackdropForChild` 在切片上叠加同样的 Pulse 色调。离屏验证 **4 主题（多巴胺/初音未来/毛玻璃/马卡龙）× Pulse 0/0.8 × 100%/125%/150%/200% 共 32 组**，按钮切片 vs 整页背景全部 **diffs=0**，主题切换/漂移时不会再现色块。
+- 顺手修复：`GuardEngine` 缓存并释放自身 Process（避免每 Tick 创建未释放句柄，`_ownPid` 复用）；`MemoryCleaner.TrimOwnWorkingSet` 用 `using(Process)`；`JvmInspector.Audit(null)` 先判空再 `Notes.Clear()`；检测更新文案改为“GitHub Releases（API，失败回退发布页）”。
+- 内置自测 **17/17**；本版已同步开源（MIT）并发布 v1.4.4；公开源码经独立裁剪与编译/自测验证。
 
 **v1.4.3 内存优化（2026-12-29）**
 
@@ -366,6 +406,15 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 
 ## 更新日志
 
+### v1.4.4（2026-12-30）
+
+- 修复简洁页右上角「检测更新」按钮外的淡色方块：按钮背景改画页面背景的正确切片，逐像素对齐（100%–200% 缩放验证）；药丸按钮外观不变。
+- 动态背景同步：主题切换 Pulse 与 ambient 漂移时同步重绘按钮切片并叠加同款 Pulse 色调（4 主题 × 2 状态 × 4 缩放 = 32 组离屏比对 diffs=0），避免切换/漂移瞬间又出现色差方块。
+- 顺手修复：自身 Process 句柄缓存/释放、JvmInspector.Audit(null) 空引用、检测更新来源文案。
+- **MIT 开源**：仓库补齐 `src/`、`assets/`、`LICENSE`、`build.ps1`、`build-jvm-agent.ps1` 与「开源与构建」说明；公开源码剔除测试工具、内部 QA 文档与仅本地使用的设备专项内容。
+- 使用说明精简为 11 节（24.9 KB），删除所有版本更新记录与测试流水账。
+- 版本 1.4.4。
+
 ### v1.4.3（2026-12-29）
 
 - **内存优化 · 自身工作集守卫**：新增 `EmptyWorkingSet` 自身工作集回落；仅当自身完整工作集 ≥56 MB 时触发（启动前 20 秒每 2 秒最多一次，之后每 12 秒最多一次；每次整理后也检查），不触碰其他进程/数据。
@@ -426,6 +475,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "Name='MemGuard
 - 作者：**路人酒九**（B站：**路人酒九**）
 - 开发：**路人酒九 & 鲸宝**
 - 仓库：`Leroes39/MemGuard`
+- 开源协议：[MIT License](LICENSE) ｜ 源码：`src/`、`assets/`、`build.ps1`、`build-jvm-agent.ps1`
 - 说明：这是个人自用工具整理后的公开发布页；软件按现状提供，不附带任何明示或暗示担保；使用虚拟内存/系统级清理带来的风险由使用者自行评估。
 
 ---
