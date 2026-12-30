@@ -32,6 +32,9 @@ namespace MemGuard.UI
         private readonly Dictionary<Control, RectangleF> _rects = new Dictionary<Control, RectangleF>();
         private float _contentH, _contentW;
         private float _scrollOffset;
+        private float _scrollAnimFrom;
+        private float _scrollAnimTo = float.NaN;
+        private float _scrollAnimT = 1f;
         private bool _dragThumb;
         private float _dragGrab;
         private float _sbThumbY, _sbThumbH, _sbTrackTop, _sbTrackH;
@@ -368,6 +371,8 @@ namespace MemGuard.UI
 
         /// <summary>Pause the drifting backdrop while the user is actively scrolling the settings list (keeps drag/wheel frames cheap).</summary>
         public override bool SuppressAmbient { get { return DateTime.UtcNow.Ticks < _scrollActiveUntilTicks; } }
+
+        protected override bool HideChildrenOnEnter { get { return false; } }
 
         // ---- Virtual memory card (immediate action, independent from 保存设置) ----
         private static string VmGb(int mb, bool oneDecimal)
@@ -1048,6 +1053,7 @@ namespace MemGuard.UI
         {
             float max = MaxScroll();
             if (max <= 0.01f) return false;
+            _scrollAnimTo = float.NaN; // user takes over: stop any programmatic jump
             ScrollTo(_scrollOffset - (delta / 120f) * 76f);
             return true;
         }
@@ -1093,6 +1099,41 @@ namespace MemGuard.UI
             MarkScrollActive();
             _scroll.Invalidate();
             ScheduleApplyPositions();
+        }
+
+        /// <summary>Smoothly scrolls to a logical offset after the page entrance finishes (instant when motion is reduced). Wheel/drag input cancels it.</summary>
+        private void ScrollToAnimated(float value)
+        {
+            float max = MaxScroll();
+            if (value < 0f) value = 0f;
+            if (value > max) value = max;
+            if (Animator.Reduced || Math.Abs(value - _scrollOffset) < 0.5f)
+            {
+                _scrollAnimTo = float.NaN;
+                ScrollTo(value);
+                return;
+            }
+            _scrollAnimFrom = _scrollOffset;
+            _scrollAnimTo = value;
+            _scrollAnimT = 0f;
+            Animator.Kick();
+        }
+
+        protected override void OnOwnAnimFrame(float dt)
+        {
+            if (float.IsNaN(_scrollAnimTo)) return;
+            // The host hides child controls during the 0.30s page entrance, so let it finish before scrolling the real content.
+            if (Entering) return;
+            _scrollAnimT += dt / 0.38f;
+            if (_scrollAnimT >= 1f)
+            {
+                float target = _scrollAnimTo;
+                _scrollAnimTo = float.NaN;
+                ScrollTo(target);
+                return;
+            }
+            ScrollTo(_scrollAnimFrom + (_scrollAnimTo - _scrollAnimFrom) * Ease.InOut(_scrollAnimT));
+            Animator.Kick();
         }
 
         /// <summary>Full sync after BuildContent / resize / VM refresh: clamp the offset, place and cull all child controls, repaint the cached slice.</summary>
@@ -1153,6 +1194,7 @@ namespace MemGuard.UI
             float tx = viewW - 11f;
             if (lx < tx - 8f || lx > tx + 14f) return;
             if (ly < _sbTrackTop || ly > _sbTrackTop + _sbTrackH) return;
+            _scrollAnimTo = float.NaN;
             _dragThumb = true;
             if (ly >= _sbThumbY && ly <= _sbThumbY + _sbThumbH) _dragGrab = ly - _sbThumbY;
             else
@@ -1202,12 +1244,14 @@ namespace MemGuard.UI
 
         protected override void OnDeactivated()
         {
+            _scrollAnimTo = float.NaN;
             ReleaseContentCache();
             base.OnDeactivated();
         }
 
         public override void OnHostHidden()
         {
+            _scrollAnimTo = float.NaN;
             ReleaseContentCache();
         }
 
@@ -1216,6 +1260,7 @@ namespace MemGuard.UI
         {
             base.OnResize(e);
             if (Width <= 0 || Height <= 0) return;
+            _scrollAnimTo = float.NaN;
             ComputePageLayout();
         }
 
@@ -1266,7 +1311,7 @@ namespace MemGuard.UI
             catch (Exception) { }
         }
 
-        /// <summary>Scroll the settings list so the virtual-memory card header is visible (sidebar jump target).</summary>
+        /// <summary>Scroll the settings list so the virtual-memory card header is visible (sidebar jump target); animated, and delayed until the page entrance finishes.</summary>
         internal void ScrollToVmCard()
         {
             try
@@ -1274,9 +1319,7 @@ namespace MemGuard.UI
                 if (!_layoutOk) ComputePageLayout();
                 BuildContent(); ApplyScroll();
                 float target = Math.Max(0f, _vmCardTop - 6f);
-                ScrollTo(Math.Min(target, MaxScroll()));
-                ApplyScrollPositions();
-                Invalidate();
+                ScrollToAnimated(target);
             }
             catch (Exception) { }
         }
@@ -1491,7 +1534,7 @@ namespace MemGuard.UI
                         float x2 = innerX + innerW - stW;
                         float x1 = x2 - stW - 8f;
                         OpText(body, customSel ? "自定义大小（已启用）" : "自定义大小", innerX, ry + 12f, 12.6f, FontStyle.Bold, customSel ? Theme.Text : Theme.Muted);
-                        string cDesc = customSel ? "可分别设置初始 / 最大：1–64 GB，初始不能大于最大，步长 1 GB" : "选择上方“自定义”后可分别设置初始 / 最大（1–64 GB）";
+                        string cDesc = customSel ? "可分别设置初始 / 最大（1–64 GB，初始 ≤ 最大）" : "选择“自定义”后可分别设置初始 / 最大（1–64 GB）";
                         OpEllipsis(body, cDesc, innerX, ry + 31f, Math.Max(60f, innerW - stW * 2f - 28f), 16f, 10.8f, FontStyle.Regular, customSel ? Theme.Muted : Theme.Dim, StringAlignment.Near);
                         OpEllipsis(body, "初始大小", x1, ry, stW, 15f, 10.4f, FontStyle.Regular, customSel ? Theme.TextSoft : Theme.Dim, StringAlignment.Near);
                         OpEllipsis(body, "最大大小", x2, ry, stW, 15f, 10.4f, FontStyle.Regular, customSel ? Theme.TextSoft : Theme.Dim, StringAlignment.Near);
@@ -1558,7 +1601,7 @@ namespace MemGuard.UI
                     OpCard(_ops, x, cardTop, cw, h);
                     // Application action lives at the top-right of the card, aligned with the header, so it stays visible without scrolling down.
                     SetControlRect(_vmApplyBtn, x + cw - 18f - 176f, cardTop + 12f, 176f, 36f);
-                    OpHeader(_ops, x, cardTop, cw, IconKind.Chip, Theme.Accent3, "虚拟内存", "页面文件用于扩展可用内存；可设置系统管理、预设 / 自定义大小与存放盘符", 188f);
+                    OpHeader(_ops, x, cardTop, cw, IconKind.Chip, Theme.Accent3, "虚拟内存", "可设置系统管理、预设 / 自定义大小与存放盘符", 188f);
                     _ops.AddRange(body);
                     cy = cardTop + h + 14f;
                 }
@@ -1579,7 +1622,7 @@ namespace MemGuard.UI
                     ry += 54f + 8f;
                     SetControlRect(_modeInterval, innerX, ry, innerW, 54f);
                     ry += 54f + 10f;
-                    ry = OpToggleRow(body, ry, innerX, innerW, "游戏启动时预清理", "检测到游戏进程启动时，先执行一次深度整理（同一键轻松；需开启自动守护）", _preGameClean, Theme.Text);
+                    ry = OpToggleRow(body, ry, innerX, innerW, "游戏启动时预清理", "游戏启动时先做一次深度整理（同一键轻松；需开启自动守护）", _preGameClean, Theme.Text);
                     float h = ry + 8f - cardTop;
                     OpCard(_ops, x, cardTop, cw, h);
                     OpHeader(_ops, x, cardTop, cw, IconKind.Clock, Theme.Sky, "定时刷新", "自动整理的周期、触发方式与游戏预清理");
@@ -1612,7 +1655,7 @@ namespace MemGuard.UI
                     float cardTop = cy;
                     float ry = cardTop + 56f;
                     ry = OpToggleRow(body, ry, innerX, innerW, "自动识别游戏", "监测到名单中的游戏进程时自动进入游戏模式并保护它", _autoDetectGames, Theme.Text);
-                    ry = OpToggleRow(body, ry, innerX, innerW, "深度整理时也整理游戏进程", "可能造成游戏短暂卡顿；默认关闭。开启后深度整理也会整理游戏进程的工作集", _allowTrimGames, Theme.WarningSoft);
+                    ry = OpToggleRow(body, ry, innerX, innerW, "深度整理时也整理游戏进程", "可能造成游戏短暂卡顿；开启后深度整理也会整理游戏进程", _allowTrimGames, Theme.WarningSoft);
                     ry += 6f;
                     OpText(body, "游戏进程名单", innerX, ry, 13f, FontStyle.Regular, Theme.Text);
                     OpEllipsis(body, "不区分大小写；进程名不含 .exe，可用逗号或换行分隔；加入后即可被自动识别", innerX, ry + 19f, innerW, 16f, 11f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
@@ -1625,13 +1668,13 @@ namespace MemGuard.UI
                     SetControlRect(_extraExcluded, innerX, ry, innerW, 86f);
                     ry += 86f + 14f;
                     OpText(body, "重点应用名单", innerX, ry, 13f, FontStyle.Regular, Theme.Text);
-                    OpEllipsis(body, "这些应用运行期间，每 10 分钟周期复查到了就做深度维护（同一键轻松，即使内存未到阈值）；工作集 ≥50MB 即纳入整理；逗号或换行分隔，不含 .exe", innerX, ry + 19f, innerW, 16f, 11f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
+                    OpEllipsis(body, "运行期间每 10 分钟复查并深度维护（同一键轻松）；工作集 ≥50 MB 即纳入；逗号或换行分隔，不含 .exe", innerX, ry + 19f, innerW, 16f, 11f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
                     ry += 40f;
                     SetControlRect(_focusApps, innerX, ry, innerW, 86f);
                     ry += 86f + 12f;
-                    OpText(body, "默认已含 WPS、AutoCAD 系列；并内置黑夜君临 / Apex / 我的世界 专项守护（自动识别，无需额外配置）。", innerX, ry + 2f, 10.8f, FontStyle.Regular, Theme.Dim);
+                    OpText(body, "默认已含 WPS、AutoCAD 系列；内置黑夜君临 / Apex / 我的世界 专项守护（自动识别，无需配置）。", innerX, ry + 2f, 10.8f, FontStyle.Regular, Theme.Dim);
                     ry += 20f;
-                    OpText(body, "提示：新游戏可直接把进程名加入上方名单（如 nightreign、r5apex），无需修改程序；名单修改后需保存生效。", innerX, ry + 2f, 10.8f, FontStyle.Regular, Theme.Dim);
+                    OpText(body, "提示：新游戏可把进程名加入上方名单（如 nightreign、r5apex）；名单修改后需保存生效。", innerX, ry + 2f, 10.8f, FontStyle.Regular, Theme.Dim);
                     ry += 20f;
                     float h = ry + 6f - cardTop;
                     OpCard(_ops, x, cardTop, cw, h);
@@ -1711,7 +1754,7 @@ namespace MemGuard.UI
                     ry += 22f;
                     OpEllipsis(body, "项目地址：" + UpdateChecker.ProjectUrl, innerX, ry, innerW, 17f, 11.2f, FontStyle.Regular, Theme.TextSoft, StringAlignment.Near);
                     ry += 20f;
-                    OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 仅点击「检测更新」时访问 GitHub Releases（API，失败回退发布页）；不自动联网、不上传设备信息、不遥测。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
+                    OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 仅点击「检测更新」时访问 GitHub Releases（失败回退发布页）；不自动联网。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
                     ry += 24f;
                     string ustatus = string.IsNullOrEmpty(_updateStatus) ? "点击「检测更新」查看是否有新版本；也可以点「项目地址」打开 GitHub 项目主页。" : _updateStatus;
                     Color ucol = _updateError ? Theme.WarningSoft : (_updateHasNew ? Theme.SuccessText : Theme.TextSoft);

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace MemGuard.UI
@@ -61,6 +62,10 @@ namespace MemGuard.UI
     internal static class Animator
     {
         public static bool Reduced;
+        // SPI_GETCLIENTAREAANIMATION: read Windows' animation preference without changing it.
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref int pvParam, uint fWinIni);
+
         public static float Time;
         private static System.Windows.Forms.Timer _timer;
         private static long _lastTicks;
@@ -72,12 +77,21 @@ namespace MemGuard.UI
         public static void Init()
         {
             string rm = Environment.GetEnvironmentVariable("MEMGUARD_REDUCE_MOTION");
-            Reduced = false;
+            bool envOff = false;
             if (!string.IsNullOrEmpty(rm))
             {
                 string v = rm.Trim().ToLowerInvariant();
-                Reduced = !(v == "0" || v == "false" || v == "off" || v == "no");
+                envOff = !(v == "0" || v == "false" || v == "off" || v == "no");
             }
+            bool osOff = false;
+            try
+            {
+                int enabled = 1;
+                if (SystemParametersInfo(0x1042, 0, ref enabled, 0) && enabled == 0) osOff = true;
+            }
+            catch (Exception) { }
+            // Respect Windows' own "show animations" preference as well as the explicit opt-out env var.
+            Reduced = envOff || osOff;
         }
 
         public static bool Running { get { return _running; } }

@@ -34,6 +34,12 @@ namespace MemGuard.UI
 
         protected GuardSnapshot Snap { get { return Host.Snap; } }
 
+        /// <summary>True while the 0.30s page entrance is running (child controls are hidden until it ends).</summary>
+        protected bool Entering { get { return _entering; } }
+
+        /// <summary>Pages whose main content is a single scrolling child (Settings) keep it visible during the entrance slide so the page never flashes empty.</summary>
+        protected virtual bool HideChildrenOnEnter { get { return true; } }
+
         protected float EnterOffset
         {
             get { return _entering ? 16f * (1f - Ease.OutCubic(_enterT)) : 0f; }
@@ -79,6 +85,7 @@ namespace MemGuard.UI
             _entering = true; _enterT = 0f;
             Animator.Kick();
             _hiddenForEnter = new List<Control>();
+            if (!HideChildrenOnEnter) return;
             for (int i = 0; i < Controls.Count; i++)
             {
                 Control c = Controls[i];

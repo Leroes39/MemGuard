@@ -218,13 +218,31 @@ namespace MemGuard.UI
             Font f = Theme.F(_fontSize, FontStyle.Bold);
             SizeF ts = string.IsNullOrEmpty(Text) ? SizeF.Empty : Theme.Measure(g, Text, f);
             float tw = ts.Width;
-            float isz = _icon == IconKind.None ? 0f : 15f;
+            float isz = (_icon == IconKind.None && !_loading) ? 0f : 15f;
             float gap = (tw > 0f && isz > 0f) ? 6f : 0f;
             float total = tw + isz + gap;
             float x = (w - total) / 2f;
             float ty = cy - ts.Height / 2f;
-            if (isz > 0f) IconArtist.Draw(g, _icon, new RectangleF(x, cy - isz / 2f, isz, isz), fg, 2.0f);
+            if (_loading && isz > 0f) DrawSpinner(g, x + isz / 2f, cy, isz, fg);
+            else if (isz > 0f) IconArtist.Draw(g, _icon, new RectangleF(x, cy - isz / 2f, isz, isz), fg, 2.0f);
             if (tw > 0f) Theme.Draw(g, Text, f, fg, x + isz + gap, ty);
+        }
+
+        /// <summary>Rotating arc shown in the icon slot while Loading is true; becomes a static partial arc when motion is reduced.</summary>
+        private static void DrawSpinner(Graphics g, float cx, float cy, float size, Color color)
+        {
+            float r = size * 0.40f;
+            using (Pen track = new Pen(Color.FromArgb(72, color), 2.0f))
+            {
+                track.StartCap = LineCap.Round; track.EndCap = LineCap.Round;
+                g.DrawArc(track, cx - r, cy - r, r * 2f, r * 2f, 0f, 360f);
+            }
+            float angle = Animator.Reduced ? 35f : (float)((Animator.Time * 320.0) % 360.0);
+            using (Pen arc = new Pen(color, 2.3f))
+            {
+                arc.StartCap = LineCap.Round; arc.EndCap = LineCap.Round;
+                g.DrawArc(arc, cx - r, cy - r, r * 2f, r * 2f, angle, 105f);
+            }
         }
     }
 
@@ -549,6 +567,9 @@ namespace MemGuard.UI
     internal sealed class OptionCard : RadioButton, IThemeAware
     {
         private bool _hover;
+        private SpringFloat _hoverS;
+        private SpringFloat _selS;
+        private bool _animOn;
         private string _title = "";
         private string _desc = "";
 
@@ -562,17 +583,53 @@ namespace MemGuard.UI
             TabStop = true;
             AccessibleRole = AccessibleRole.RadioButton;
             Size = Theme.R(560, 54);
+            Animator.Frame += OnFrame;
         }
 
         public string Title { get { return _title; } set { _title = value ?? ""; Text = _title; AccessibleName = _title; Invalidate(); } }
         public string Desc { get { return _desc; } set { _desc = value ?? ""; AccessibleDescription = _desc; Invalidate(); } }
         public void ApplyTheme() { BackColor = Theme.Card; Invalidate(); }
 
-        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void Dispose(bool disposing) { if (disposing) Animator.Frame -= OnFrame; base.Dispose(disposing); }
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            base.OnCheckedChanged(e);
+            float target = Checked ? 1f : 0f;
+            if (Animator.Reduced || !Visible) _selS.Snap(target); else _selS.MoveTo(target);
+            _animOn = true; Invalidate();
+        }
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible) { _hoverS.Snap(0f); _selS.Snap(Checked ? 1f : 0f); _animOn = false; }
+        }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true; if (Animator.Reduced) _hoverS.Snap(1f); else _hoverS.MoveTo(1f);
+            _animOn = true; Invalidate(); base.OnMouseEnter(e);
+        }
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = false; if (Animator.Reduced) _hoverS.Snap(0f); else _hoverS.MoveTo(0f);
+            _animOn = true; Invalidate(); base.OnMouseLeave(e);
+        }
+
+        private void OnFrame(float dt)
+        {
+            if (!Visible || IsDisposed || !_animOn) return;
+            bool moving = false;
+            if (!Animator.Reduced)
+            {
+                if (_hoverS.Update(dt, 340f, 18f)) moving = true;
+                if (_selS.Update(dt, 420f, 16f)) moving = true;
+            }
+            else { _hoverS.Snap(_hover ? 1f : 0f); _selS.Snap(Checked ? 1f : 0f); }
+            Invalidate();
+            if (moving) Animator.Kick();
+            if (!moving) _animOn = false;
+        }
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
@@ -583,15 +640,19 @@ namespace MemGuard.UI
             float w = ClientSize.Width / Theme.S;
             float h = ClientSize.Height / Theme.S;
             if (w <= 2f || h <= 2f) return;
-            Color bg = Checked ? Theme.SelectedBg : (_hover ? Theme.RowHover : Theme.Surface);
-            Color bd = Checked ? Theme.SelectedBorder : (_hover ? Theme.BorderHi : Theme.Border);
+            float ho = Math.Max(0f, Math.Min(1f, _hoverS.Value));
+            float selRaw = _selS.Value;
+            float sel = Math.Max(0f, Math.Min(1f, selRaw));
+            Color bg = Theme.Mix(Theme.Mix(Theme.Surface, Theme.RowHover, ho), Theme.SelectedBg, sel);
+            Color bd = Theme.Mix(Theme.Mix(Theme.Border, Theme.BorderHi, ho), Theme.SelectedBorder, sel);
             RectangleF r = new RectangleF(0.5f, 0.5f, w - 1f, h - 1f);
             Theme.FillRound(g, r, 12f, bg);
-            Theme.StrokeRound(g, r, 12f, bd, Checked ? 1.4f : 1f);
+            Theme.StrokeRound(g, r, 12f, bd, 1f + 0.4f * sel);
             float cx = 22f;
             float cy = h / 2f;
-            using (Pen p = new Pen(Checked ? Theme.Accent : (_hover ? Theme.TextSoft : Theme.Dim), 1.6f)) g.DrawEllipse(p, cx - 7.6f, cy - 7.6f, 15.2f, 15.2f);
-            if (Checked) Theme.Circle(g, cx, cy, 3.9f, Theme.Accent);
+            Color rc = Theme.Mix(Theme.Mix(Theme.Dim, Theme.TextSoft, ho), Theme.Accent, sel);
+            using (Pen p = new Pen(rc, 1.6f)) g.DrawEllipse(p, cx - 7.6f, cy - 7.6f, 15.2f, 15.2f);
+            if (selRaw > 0.01f) Theme.Circle(g, cx, cy, 3.9f * Math.Min(1.08f, selRaw), Color.FromArgb((int)(255 * Math.Min(1f, selRaw)), Theme.Accent));
             float tx = 40f;
             Font tf = Theme.F(13f, FontStyle.Bold);
             Font df = Theme.F(11.3f, FontStyle.Regular);
@@ -600,13 +661,13 @@ namespace MemGuard.UI
             {
                 float blockH = 19f + 17f;
                 float top = (h - blockH) / 2f;
-                Theme.Draw(g, _title, tf, Checked ? Theme.Text : Theme.TextSoft, tx, top - 1f);
+                Theme.Draw(g, _title, tf, Theme.Mix(Theme.TextSoft, Theme.Text, sel), tx, top - 1f);
                 Theme.DrawEllipsis(g, _desc, df, Theme.Muted, new RectangleF(tx, top + 19f, w - tx - 14f, 16f), StringAlignment.Near);
             }
             else
             {
                 SizeF ts = Theme.Measure(g, _title, tf);
-                Theme.Draw(g, _title, tf, Checked ? Theme.Text : Theme.TextSoft, tx, (h - ts.Height) / 2f);
+                Theme.Draw(g, _title, tf, Theme.Mix(Theme.TextSoft, Theme.Text, sel), tx, (h - ts.Height) / 2f);
             }
             if (Focused && ShowFocusCues) Theme.StrokeRound(g, new RectangleF(2f, 2f, w - 4f, h - 4f), 10f, Theme.Alpha(Theme.Accent, 120), 1f);
         }

@@ -171,6 +171,20 @@ namespace MemGuard.UI
             _heroY = y;
             float avail = _tilesY - 8f - _heroY;
             _heroH = Math.Max(150f, Math.Min(340f, avail));
+            // Tall windows (e.g. maximized on a 1080p screen): keep the hero, toggles and theme picker as one centred group
+            // instead of pinning the controls to the bottom and leaving a large empty band between them and the hero.
+            float tallGroupH = 340f + 8f + 86f + 8f + 108f;
+            float tallAreaTop = y;
+            float tallAreaBottom = _footerY - 8f;
+            float tallExtra = (tallAreaBottom - tallAreaTop) - tallGroupH;
+            if (avail > 340f + 40f && tallExtra > 0f)
+            {
+                float topShift = Math.Min(tallExtra / 2f, 180f);
+                _heroY = tallAreaTop + topShift;
+                _heroH = 340f;
+                _tilesY = _heroY + _heroH + 8f;
+                _themeY = _tilesY + 86f + 8f;
+            }
 
             // hero children
             float pad = 18f;
@@ -671,14 +685,16 @@ namespace MemGuard.UI
             DrawHero(g, hero, snap, mem, pressure, gameMode, autoOn);
 
             // Toggle tiles
+            // Keep tile subtitles short so they still fit at the 860px minimum window width (about 116px of text room).
+            // The active game name / details are shown in the hero status text above, not repeated in the tile.
             string gameSub = "保护游戏，不打扰";
-            if (snap != null && snap.GameDetected && !string.IsNullOrEmpty(snap.ActiveGameName)) gameSub = "检测到 " + snap.ActiveGameName + "，已自动保护";
+            if (snap != null && snap.GameDetected && !string.IsNullOrEmpty(snap.ActiveGameName)) gameSub = "已自动保护";
             else if (snap != null && snap.ManualGameMode) gameSub = "已手动开启，放心玩";
-            DrawTile(g, _tileRects[0], IconKind.Shield, "自动守护", autoOn ? "按需自动整理，省心" : "已暂停，可随时手动整理", _tglAuto.Checked);
+            DrawTile(g, _tileRects[0], IconKind.Shield, "自动守护", autoOn ? "按需自动整理，省心" : "已暂停，可手动整理", _tglAuto.Checked);
             DrawTile(g, _tileRects[1], IconKind.Gamepad, "游戏模式", gameSub, _tglGame.Checked);
             DrawTile(g, _tileRects[2], IconKind.Power, "开机自启", "登录后自动守护", _tglAutoStart.Checked);
             bool elevatedNow = Host.IsElevatedUi;
-            string adminSub = elevatedNow ? (_runAsAdmin ? "当前已是管理员" : "下次启动用普通权限") : "受限 · 开启后可请求管理员权限";
+            string adminSub = elevatedNow ? (_runAsAdmin ? "当前已是管理员" : "下次启动用普通权限") : "受限 · 点击开启管理员";
             DrawTile(g, _tileRects[3], IconKind.Shield, "管理员模式", adminSub, _tglAdmin.Checked);
 
             // Theme picker: rounded card consistent with the other cards; swatches are inset so the rounded corners stay visible.

@@ -39,12 +39,13 @@ namespace MemGuard.UI
         }
     }
 
-    /// <summary>Left navigation rail: brand, nav buttons with spring indicator, guard mascot card in simple mode, badge and exit.</summary>
     /// <summary>Compact sidebar card that jumps to 专业模式 → 设置 → 虚拟内存 (simple mode only).</summary>
     internal sealed class SidebarVmLink : Button, IThemeAware
     {
         private bool _hover;
         private bool _pressed;
+        private SpringFloat _hoverS, _pressS;
+        private bool _animOn;
 
         public SidebarVmLink()
         {
@@ -60,6 +61,7 @@ namespace MemGuard.UI
             AccessibleName = "虚拟内存：查看 / 设置";
             AccessibleDescription = "跳转到专业模式 → 设置 → 虚拟内存，查看或修改页面文件设置";
             Size = Theme.R(168, 34);
+            Animator.Frame += OnFrame;
         }
 
         public void ApplyTheme()
@@ -69,27 +71,74 @@ namespace MemGuard.UI
             Invalidate();
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) Animator.Frame -= OnFrame;
+            base.Dispose(disposing);
+        }
+
         protected override void OnEnabledChanged(EventArgs e)
         {
-            if (!Enabled) { _hover = false; _pressed = false; }
+            if (!Enabled)
+            {
+                _hover = false;
+                _pressed = false;
+                if (Animator.Reduced) { _hoverS.Snap(0f); _pressS.Snap(0f); }
+                else { _hoverS.MoveTo(0f); _pressS.MoveTo(0f); }
+            }
             Invalidate();
             base.OnEnabledChanged(e);
         }
 
-        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            if (Animator.Reduced) _hoverS.Snap(1f); else _hoverS.MoveTo(1f);
+            _animOn = true; Invalidate(); base.OnMouseEnter(e);
+        }
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = false; _pressed = false;
+            if (Animator.Reduced) { _hoverS.Snap(0f); _pressS.Snap(0f); } else { _hoverS.MoveTo(0f); _pressS.MoveTo(0f); }
+            _animOn = true; Invalidate(); base.OnMouseLeave(e);
+        }
         protected override void OnMouseDown(MouseEventArgs mevent)
         {
-            if (mevent.Button == MouseButtons.Left) { _pressed = true; Invalidate(); }
+            if (mevent.Button == MouseButtons.Left)
+            {
+                _pressed = true;
+                if (Animator.Reduced) _pressS.Snap(1f); else _pressS.MoveTo(1f);
+                _animOn = true; Invalidate();
+            }
             base.OnMouseDown(mevent);
         }
         protected override void OnMouseUp(MouseEventArgs mevent)
         {
-            if (_pressed) { _pressed = false; Invalidate(); }
+            if (_pressed)
+            {
+                _pressed = false;
+                if (Animator.Reduced) _pressS.Snap(0f); else _pressS.MoveTo(0f);
+                _animOn = true; Invalidate();
+            }
             base.OnMouseUp(mevent);
         }
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        private void OnFrame(float dt)
+        {
+            if (!Visible || IsDisposed || !_animOn) return;
+            bool moving = false;
+            if (!Animator.Reduced)
+            {
+                if (_hoverS.Update(dt, 340f, 20f)) moving = true;
+                if (_pressS.Update(dt, 520f, 27f)) moving = true;
+            }
+            else { _hoverS.Snap(_hover ? 1f : 0f); _pressS.Snap(_pressed ? 1f : 0f); }
+            Invalidate();
+            if (moving) Animator.Kick();
+            if (!moving) _animOn = false;
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -100,20 +149,23 @@ namespace MemGuard.UI
             float h = ClientSize.Height / Theme.S;
             if (w <= 2f || h <= 2f) return;
             g.ScaleTransform(Theme.S, Theme.S);
-            bool active = Enabled && (_hover || _pressed);
+            float ho = Enabled ? Math.Max(0f, Math.Min(1.25f, _hoverS.Value)) : 0f;
+            float pr = Enabled ? Math.Max(0f, Math.Min(1.20f, _pressS.Value)) : 0f;
+            float active = Math.Max(0f, Math.Min(1f, ho + pr));
             RectangleF r = new RectangleF(0.5f, 0.5f, w - 1f, h - 1f);
-            Color fill = Theme.Mix(Theme.Card, Theme.Accent, _pressed ? 0.16f : (_hover ? 0.11f : 0.055f));
-            Color border = active ? Theme.Mix(Theme.SelectedBorder, Theme.Accent, 0.40f) : Theme.SelectedBorder;
+            Color fill = Theme.Mix(Theme.Card, Theme.Accent, 0.055f + 0.060f * ho + 0.055f * pr);
+            Color border = Theme.Mix(Theme.SelectedBorder, Theme.Accent, 0.40f * active);
             Theme.FillRound(g, r, 13f, fill);
             Theme.StrokeRound(g, r, 13f, border, 1f);
             if (Focused && ShowFocusCues && Enabled)
                 Theme.StrokeRound(g, new RectangleF(1.8f, 1.8f, w - 3.6f, h - 3.6f), 11.2f, Theme.Alpha(Theme.Accent, 190), 1.3f);
             float cy = h / 2f;
-            Theme.Circle(g, 23f, cy, 13.5f, Theme.Mix(Theme.Card, Theme.Accent, active ? 0.27f : 0.18f));
+            Theme.Circle(g, 23f, cy, 13.5f, Theme.Mix(Theme.Card, Theme.Accent, 0.18f + 0.09f * active));
             IconArtist.Draw(g, IconKind.Chip, new RectangleF(15.5f, cy - 7.5f, 15f, 15f), Theme.AccentText, 1.8f);
             Theme.Draw(g, "虚拟内存", Theme.F(11.6f, FontStyle.Bold), Theme.Text, 44f, 4.2f);
-            Theme.Draw(g, "查看 / 设置", Theme.F(9.4f, FontStyle.Regular), active ? Theme.AccentText : Theme.Muted, 44f, 21f);
-            IconArtist.Draw(g, IconKind.ChevronRight, new RectangleF(w - 25f, cy - 6f, 12f, 12f), active ? Theme.AccentText : Theme.Muted, 1.7f);
+            Theme.Draw(g, "查看 / 设置", Theme.F(9.4f, FontStyle.Regular), Theme.Mix(Theme.Muted, Theme.AccentText, active), 44f, 21f);
+            // Arrow nudges gently to the right as the hover/press spring engages.
+            IconArtist.Draw(g, IconKind.ChevronRight, new RectangleF(w - 25f + 2.4f * active, cy - 6f, 12f, 12f), Theme.Mix(Theme.Muted, Theme.AccentText, active), 1.7f);
         }
     }
 
@@ -261,7 +313,7 @@ namespace MemGuard.UI
             LayoutChildren();
         }
 
-        /// <summary>Rounds the sidebar corners concentrically with the 18px outer window curve (5px frame + 13px radius) so the tinted top band no longer looks square or pressed against the frame. Maximized windows stay square/edge-to-edge.</summary>
+        /// <summary>Rounds only the sidebar's outer-left corners concentrically with the 18px window curve (5px frame + 13px radius). The right edge stays square and flush with the title bar and page host, avoiding a notch at their seams. Maximized windows stay square/edge-to-edge.</summary>
         private void UpdateRoundedRegion()
         {
             try
@@ -275,10 +327,12 @@ namespace MemGuard.UI
                 if (r * 2f > h) r = h / 2f;
                 using (GraphicsPath path = new GraphicsPath())
                 {
-                    path.AddArc(0f, 0f, r * 2f, r * 2f, 180f, 90f);
-                    path.AddArc(w - r * 2f, 0f, r * 2f, r * 2f, 270f, 90f);
-                    path.AddArc(w - r * 2f, h - r * 2f, r * 2f, r * 2f, 0f, 90f);
+                    path.AddLine(new PointF(r, 0f), new PointF(w, 0f));
+                    path.AddLine(new PointF(w, 0f), new PointF(w, h));
+                    path.AddLine(new PointF(w, h), new PointF(r, h));
                     path.AddArc(0f, h - r * 2f, r * 2f, r * 2f, 90f, 90f);
+                    path.AddLine(new PointF(0f, h - r), new PointF(0f, r));
+                    path.AddArc(0f, 0f, r * 2f, r * 2f, 180f, 90f);
                     path.CloseFigure();
                     Region old = Region;
                     Region = new Region(path);

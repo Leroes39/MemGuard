@@ -881,7 +881,7 @@ namespace MemGuard.UI
             UpdateContentCornerRegion(max);
         }
 
-        /// <summary>Rounds the content area's two right corners concentrically with the outer window border (5px frame + 13px radius). Its left edge stays flush with the sidebar. Maximized windows stay edge-to-edge.</summary>
+        /// <summary>Rounds only the content area's outer bottom-right corner concentrically with the outer window border (5px frame + 13px radius). The top edge stays flush with the title bar and the left edge stays flush with the sidebar, so no interior seam is cut out. Maximized windows stay edge-to-edge.</summary>
         private void UpdateContentCornerRegion(bool max)
         {
             try
@@ -906,9 +906,8 @@ namespace MemGuard.UI
                 if (radius * 2f > h) radius = h / 2f;
                 using (GraphicsPath path = new GraphicsPath())
                 {
-                    path.AddLine(new PointF(0f, 0f), new PointF(w - radius, 0f));
-                    path.AddArc(w - radius * 2f, 0f, radius * 2f, radius * 2f, 270f, 90f);
-                    path.AddLine(new PointF(w, radius), new PointF(w, h - radius));
+                    path.AddLine(new PointF(0f, 0f), new PointF(w, 0f));
+                    path.AddLine(new PointF(w, 0f), new PointF(w, h - radius));
                     path.AddArc(w - radius * 2f, h - radius * 2f, radius * 2f, radius * 2f, 0f, 90f);
                     path.AddLine(new PointF(w - radius, h), new PointF(0f, h));
                     path.CloseFigure();
