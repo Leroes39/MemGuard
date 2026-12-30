@@ -825,6 +825,7 @@ namespace MemGuard.UI
             bool game = _snap != null && _snap.IsGameMode;
             string mode = game ? "游戏模式" : "办公模式";
             _sidebar.SetGuardState(_snap == null || _snap.AutoGuard, mode);
+            _sidebar.SetGameModeState(_snap != null && _snap.ManualGameMode, game);
             _sidebar.SetStats(_snap);
         }
 

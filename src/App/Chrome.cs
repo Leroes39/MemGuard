@@ -177,13 +177,20 @@ namespace MemGuard.UI
         private readonly SlidePill _indicator;
         private readonly PillButton _exit;
         private readonly SidebarVmLink _vmLink;
+        private readonly ToggleSwitch _proGameToggle;
         private const float SimpleVmHeight = 40f;
         private const float SimpleVmGap = 20f;
         private const float SimpleCardHeight = 172f;
+        private const float ProGameCardTop = 292f;
+        private const float ProGameCardHeight = 92f;
+        private const float ProGameMinHeight = 520f;
         private bool _elevated;
         private bool _simple;
         private bool _autoOn = true;
         private string _modeText = "办公模式";
+        private bool _gameManual;
+        private bool _gameActive;
+        private bool _gameSync;
         private int _selIndex;
         private SpringFloat _selPos;
         private bool _animOn;
@@ -226,11 +233,20 @@ namespace MemGuard.UI
             Controls.Add(_exit);
             for (int i = 0; i < _nav.Length; i++) _nav[i].TabIndex = i;
             _vmLink = new SidebarVmLink();
-            _vmLink.TabIndex = 4;
+            _vmLink.TabIndex = 5;
             _vmLink.Click += delegate { _host.OpenVirtualMemorySettings(); };
             _vmLink.Visible = false;
             Controls.Add(_vmLink);
-            _exit.TabIndex = 5;
+            // Professional mode quick control: manual game mode is available on every pro page without returning to simple mode.
+            _proGameToggle = new ToggleSwitch();
+            _proGameToggle.Surface = SurfaceKind.Card;
+            _proGameToggle.Text = "游戏模式";
+            _proGameToggle.AccessibleName = "游戏模式";
+            _proGameToggle.AccessibleDescription = "手动开关游戏模式：开启后立即进入游戏模式并保护游戏；关闭后由自动识别决定是否进入游戏模式";
+            _proGameToggle.CheckedChanged += OnGameToggleChanged;
+            _proGameToggle.TabIndex = 4;
+            Controls.Add(_proGameToggle);
+            _exit.TabIndex = 6;
             Animator.Frame += OnFrame;
         }
 
@@ -284,6 +300,36 @@ namespace MemGuard.UI
             _autoOn = autoOn;
             _modeText = modeText ?? "办公模式";
             if (_simple) Invalidate();
+        }
+
+        /// <summary>Keeps the professional-mode quick game toggle in sync with manual game mode and the effective mode (including auto-detected games).</summary>
+        public void SetGameModeState(bool manualOn, bool gameOn)
+        {
+            if (_gameManual == manualOn && _gameActive == gameOn) return;
+            _gameManual = manualOn;
+            _gameActive = gameOn;
+            if (_proGameToggle != null && _proGameToggle.Checked != manualOn)
+            {
+                _gameSync = true;
+                _proGameToggle.Checked = manualOn;
+                _gameSync = false;
+            }
+            if (!_simple) Invalidate();
+        }
+
+        private void OnGameToggleChanged(object sender, EventArgs e)
+        {
+            if (_gameSync) return;
+            bool want = _proGameToggle.Checked;
+            bool ok = false;
+            try { ok = _host.SetManualGameMode(want); } catch (Exception) { ok = false; }
+            if (!ok)
+            {
+                _gameSync = true;
+                _proGameToggle.Checked = _gameManual;
+                _gameSync = false;
+                Invalidate();
+            }
         }
 
         /// <summary>Daily guard summary shown in the simple-mode sidebar between the mascot card and the status badge.</summary>
@@ -367,6 +413,17 @@ namespace MemGuard.UI
                 _vmLink.Bounds = new Rectangle(Theme.Px(14f), Theme.Px(vmTop), Math.Max(10, ClientSize.Width - Theme.Px(28f)), Theme.Px(SimpleVmHeight));
                 _vmLink.Visible = _simple && showVm;
             }
+            if (_proGameToggle != null)
+            {
+                float hLog = ClientSize.Height / Theme.S;
+                bool showGame = !_simple && ProGameCardVisible(hLog);
+                if (showGame)
+                {
+                    RectangleF card = ProGameCardRect(ClientSize.Width / Theme.S);
+                    _proGameToggle.Bounds = Theme.R(card.Right - 12f - 46f, card.Y + 10f, 46f, 26f);
+                }
+                if (_proGameToggle.Visible != showGame) _proGameToggle.Visible = showGame;
+            }
             PositionIndicator();
         }
 
@@ -420,6 +477,7 @@ namespace MemGuard.UI
             if (!_simple) Theme.Draw(g, "工作台", Theme.F(10.2f, FontStyle.Bold), Theme.Alpha(Theme.Muted, 220), 24f, 77f);
 
             if (_simple) PaintMascotCard(g, w);
+            else if (ProGameCardVisible(h)) PaintProGameCard(g, w);
 
             // Bottom cluster (mirrors LayoutChildren)
             float err = 12f;
@@ -445,6 +503,51 @@ namespace MemGuard.UI
             Theme.DrawRight(g, "本地运行 · 不自动联网", Theme.F(10.4f, FontStyle.Regular), Theme.Muted, w - 22f, verY + 1.5f);
             // Developer credit (shared by simple & professional modes, above the version row).
             Theme.DrawEllipsis(g, "开发：路人酒九 & 鲸宝", Theme.F(9.9f, FontStyle.Regular), Theme.Muted, new RectangleF(22f, sigY, w - 40f, 14f), StringAlignment.Near);
+        }
+
+        private static bool ProGameCardVisible(float h) { return h >= ProGameMinHeight; }
+
+        private static RectangleF ProGameCardRect(float w)
+        {
+            return new RectangleF(14f, ProGameCardTop, Math.Max(40f, w - 28f), ProGameCardHeight);
+        }
+
+        /// <summary>Compact professional-mode game switch card (manual game mode). The real ToggleSwitch child draws the switch itself.</summary>
+        private void PaintProGameCard(Graphics g, float w)
+        {
+            RectangleF c = ProGameCardRect(w);
+            Theme.DrawCard(g, c, 16f);
+            bool active = _gameActive || _gameManual;
+            Color accent = active ? Theme.Accent : Theme.Sky;
+            float ix = c.X + 12f, iy = c.Y + 12f;
+            Theme.Circle(g, ix + 13f, iy + 13f, 13f, Theme.Mix(Theme.Card, accent, active ? 0.22f : 0.13f));
+            IconArtist.Draw(g, IconKind.Gamepad, new RectangleF(ix + 6f, iy + 6f, 14f, 14f), Theme.Ink(accent), 1.8f);
+            Theme.Draw(g, "游戏模式", Theme.F(12.2f, FontStyle.Bold), Theme.Text, c.X + 46f, c.Y + 11f);
+
+            string status, hint;
+            Color dot, statusColor;
+            if (_gameManual)
+            {
+                status = "已手动开启";
+                hint = "关闭后恢复常规策略";
+                dot = Theme.Success; statusColor = Theme.SuccessText;
+            }
+            else if (_gameActive)
+            {
+                status = "检测到游戏，自动保护中";
+                hint = "手动开启可固定游戏模式";
+                dot = Theme.Accent; statusColor = Theme.AccentText;
+            }
+            else
+            {
+                status = "未开启";
+                hint = "手动开启后立即进入游戏模式";
+                dot = Theme.Muted; statusColor = Theme.Muted;
+            }
+            float sx = c.X + 14f, sy = c.Y + 44f;
+            Theme.Circle(g, sx + 3.4f, sy + 8.2f, 3.4f, dot);
+            Theme.DrawEllipsis(g, status, Theme.F(10.2f, FontStyle.Bold), statusColor, new RectangleF(sx + 12f, sy, c.Width - 24f - 12f, 17f), StringAlignment.Near);
+            Theme.DrawEllipsis(g, hint, Theme.F(9.4f, FontStyle.Regular), Theme.Muted, new RectangleF(c.X + 14f, c.Y + 65f, c.Width - 28f, 16f), StringAlignment.Near);
         }
 
         private void PaintMascotCard(Graphics g, float w)
