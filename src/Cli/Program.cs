@@ -417,10 +417,21 @@ namespace MemGuard.Cli
                     Console.WriteLine("更新摘要：");
                     Console.WriteLine(r.ReleaseSummary);
                 }
-                Console.WriteLine("下载直链：" + (string.IsNullOrEmpty(r.DownloadUrl) ? r.ReleaseUrl : r.DownloadUrl));
-                Console.WriteLine("发布页：" + r.ReleaseUrl);
-                Console.WriteLine("请解压新版后替换程序文件；原 data 目录可保留（不要覆盖）。");
-            }
+                if (r.IsInstaller)
+                {
+                    Console.WriteLine("安装包直链：" + (string.IsNullOrEmpty(r.DownloadUrl) ? r.ReleaseUrl : r.DownloadUrl));
+                    if (!string.IsNullOrEmpty(r.DownloadSha256)) Console.WriteLine("安装包 SHA256：" + r.DownloadSha256);
+                    Console.WriteLine("发布页：" + r.ReleaseUrl);
+                    Console.WriteLine("运行安装包即可安装或升级；应用内点击「立即安装」会自动下载安装包并退出旧版完成升级。");
+                    Console.WriteLine("安装器会沿用旧安装目录并保留 data；安装完成后安装包自动移入回收站。");
+                }
+                else
+                {
+                    Console.WriteLine("下载直链：" + (string.IsNullOrEmpty(r.DownloadUrl) ? r.ReleaseUrl : r.DownloadUrl));
+                    Console.WriteLine("发布页：" + r.ReleaseUrl);
+                    Console.WriteLine("此版本暂未提供安装包：请解压新版后替换程序文件；原 data 目录可保留（不要覆盖）。");
+                }
+                }
             else
             {
                 Console.WriteLine("已是最新版本。");
