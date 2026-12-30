@@ -32,7 +32,7 @@ namespace MemGuard.Core
     /// </summary>
     internal static class UpdateChecker
     {
-        public const string CurrentVersion = "1.4.6";
+        public const string CurrentVersion = "1.4.7";
         public const string ProjectUrl = "https://github.com/Leroes39/MemGuard";
         public const string ReleasesUrl = ProjectUrl + "/releases";
         public const string LatestReleaseApi = "https://api.github.com/repos/Leroes39/MemGuard/releases/latest";
