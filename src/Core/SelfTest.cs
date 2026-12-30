@@ -646,13 +646,21 @@ namespace MemGuard.Core
             var asset = new Dictionary<string, object>();
             asset["name"] = "MemGuard_v9.9.9_portable.zip";
             asset["browser_download_url"] = "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_portable.zip";
-            payload["assets"] = new object[] { asset };
+            var setupAsset = new Dictionary<string, object>();
+            setupAsset["name"] = "MemGuard_v9.9.9_Setup.exe";
+            setupAsset["browser_download_url"] = "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_Setup.exe";
+            setupAsset["digest"] = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            payload["assets"] = new object[] { asset, setupAsset };
             string sampleJson = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(payload);
             UpdateCheckResult parsed = UpdateChecker.ParseReleaseJson(sampleJson, "1.4.2");
             Assert(parsed.Success && parsed.HasUpdate && parsed.LatestVersion == "9.9.9", "Release JSON 解析版本失败");
-            Assert(parsed.DownloadUrl == "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_portable.zip" && parsed.DownloadName == "MemGuard_v9.9.9_portable.zip", "Release JSON 应解析直链资产");
+            Assert(parsed.DownloadUrl == "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_Setup.exe" && parsed.DownloadName == "MemGuard_v9.9.9_Setup.exe" && parsed.IsInstaller, "Release JSON 应优先选择安装包资产");
+            Assert(parsed.DownloadSha256 == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "Release JSON 应解析安装包 SHA256");
             Assert(parsed.ReleaseSummary.Contains("新增更新弹窗") && parsed.ReleaseSummary.Contains("修复 --check-update 问题"), "Release JSON 应携带简洁更新日志");
-            Assert(UpdateChecker.BuildDirectDownloadUrl("v9.9.9") == "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_portable.zip", "直链构造规则错误");
+            payload["assets"] = new object[] { asset };
+            UpdateCheckResult legacy = UpdateChecker.ParseReleaseJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(payload), "1.4.2");
+            Assert(legacy.DownloadName == "MemGuard_v9.9.9_portable.zip" && !legacy.IsInstaller, "旧版仅有便携 ZIP 时应回退到 ZIP");
+            Assert(UpdateChecker.BuildDirectDownloadUrl("v9.9.9") == "https://github.com/Leroes39/MemGuard/releases/download/v9.9.9/MemGuard_v9.9.9_Setup.exe", "直链构造规则错误");
             Assert(UpdateChecker.BuildDirectDownloadUrl("bad/tag") == UpdateChecker.ReleasesUrl, "非法 tag 不应拼接直链");
 
             Assert(ProcessPolicy.IsAlwaysProtected("obs64", cfg) && ProcessPolicy.IsAlwaysProtected("Livehime", cfg) && ProcessPolicy.IsAlwaysProtected("Unity.exe", cfg) && ProcessPolicy.IsAlwaysProtected("UE4Editor", cfg) && ProcessPolicy.IsAlwaysProtected("JianyingPro", cfg) && ProcessPolicy.IsAlwaysProtected("blender", cfg), "直播/创作软件应默认不被整理");

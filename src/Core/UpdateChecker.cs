@@ -23,6 +23,10 @@ namespace MemGuard.Core
         public string ReleaseSummary = "";
         public string DownloadUrl = "";
         public string DownloadName = "";
+        /// <summary>True when the download target is the installer (auto-download + upgrade); false for legacy portable ZIP releases.</summary>
+        public bool IsInstaller;
+        /// <summary>Optional SHA-256 digest of the installer, supplied by the GitHub release asset digest.</summary>
+        public string DownloadSha256 = "";
         public string Error = "";
     }
 
@@ -32,7 +36,7 @@ namespace MemGuard.Core
     /// </summary>
     internal static class UpdateChecker
     {
-        public const string CurrentVersion = "1.4.7";
+        public const string CurrentVersion = "1.5.0";
         public const string ProjectUrl = "https://github.com/Leroes39/MemGuard";
         public const string ReleasesUrl = ProjectUrl + "/releases";
         public const string LatestReleaseApi = "https://api.github.com/repos/Leroes39/MemGuard/releases/latest";
@@ -99,7 +103,8 @@ namespace MemGuard.Core
             }
             if (r.HasUpdate)
             {
-                return "发现新版本 v" + r.LatestVersion + "（当前 v" + r.CurrentVersion + "）。下载页：" + (string.IsNullOrEmpty(r.ReleaseUrl) ? ReleasesUrl : r.ReleaseUrl);
+                string hint = r.IsInstaller ? "检测到更新后会自动下载安装包；下载页：" : "此版本暂未提供安装包；下载页：";
+                return "发现新版本 v" + r.LatestVersion + "（当前 v" + r.CurrentVersion + "）。" + hint + (string.IsNullOrEmpty(r.ReleaseUrl) ? ReleasesUrl : r.ReleaseUrl);
             }
             return "已是最新版本（v" + r.CurrentVersion + "）。";
         }
@@ -115,7 +120,7 @@ namespace MemGuard.Core
                 char c = t[i];
                 if (!(char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_')) return ReleasesUrl;
             }
-            return ProjectUrl + "/releases/download/" + Uri.EscapeDataString(t) + "/MemGuard_" + Uri.EscapeDataString(t) + "_portable.zip";
+            return ProjectUrl + "/releases/download/" + Uri.EscapeDataString(t) + "/MemGuard_" + Uri.EscapeDataString(t) + "_Setup.exe";
         }
 
         /// <summary>Parses a GitHub release JSON payload into a check result. Pure function; covered by self-tests.</summary>
@@ -155,6 +160,13 @@ namespace MemGuard.Core
             else result.ReleaseUrl = ReleasesUrl;
             result.DownloadUrl = "";
             result.DownloadName = "";
+            result.IsInstaller = false;
+            result.DownloadSha256 = "";
+            string installerUrl = "";
+            string installerName = "";
+            string installerSha = "";
+            string legacyZipUrl = "";
+            string legacyZipName = "";
             object assetsObj;
             if (data.TryGetValue("assets", out assetsObj) && assetsObj is object[])
             {
@@ -166,23 +178,48 @@ namespace MemGuard.Core
                     string nm = GetString(ad, "name");
                     string du = GetString(ad, "browser_download_url");
                     if (string.IsNullOrEmpty(nm) || string.IsNullOrEmpty(du)) continue;
-                    if (!nm.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!du.StartsWith(ProjectUrl + "/releases/download/", StringComparison.OrdinalIgnoreCase)) continue;
-                    bool portable = nm.IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (string.IsNullOrEmpty(result.DownloadUrl) || portable)
+                    bool isSetup = nm.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        && (nm.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || nm.IndexOf("installer", StringComparison.OrdinalIgnoreCase) >= 0);
+                    bool isPortableZip = nm.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                        && nm.IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (isSetup && (installerUrl.Length == 0 || nm.IndexOf("MemGuard", StringComparison.OrdinalIgnoreCase) >= 0))
                     {
-                        result.DownloadUrl = du;
-                        result.DownloadName = nm;
-                        if (portable) break;
+                        installerUrl = du;
+                        installerName = nm;
+                        installerSha = ParseSha256Digest(GetString(ad, "digest"));
+                    }
+                    else if (isPortableZip && legacyZipUrl.Length == 0)
+                    {
+                        legacyZipUrl = du;
+                        legacyZipName = nm;
                     }
                 }
             }
-            if (string.IsNullOrEmpty(result.DownloadUrl))
+            if (installerUrl.Length > 0)
+            {
+                // v1.5.0+: prefer the installer so the app can auto-download and launch the upgrade.
+                result.DownloadUrl = installerUrl;
+                result.DownloadName = installerName;
+                result.IsInstaller = true;
+                result.DownloadSha256 = installerSha;
+            }
+            else if (legacyZipUrl.Length > 0)
+            {
+                // Older releases only shipped a portable ZIP; keep the legacy browser-download path working.
+                result.DownloadUrl = legacyZipUrl;
+                result.DownloadName = legacyZipName;
+                result.IsInstaller = false;
+            }
+            else
             {
                 string dl = BuildDirectDownloadUrl(tag);
                 result.DownloadUrl = dl;
                 if (dl.StartsWith(ProjectUrl + "/releases/download/", StringComparison.OrdinalIgnoreCase))
-                    result.DownloadName = "MemGuard_" + tag + "_portable.zip";
+                {
+                    result.DownloadName = "MemGuard_" + tag + "_Setup.exe";
+                    result.IsInstaller = true;
+                }
                 else
                     result.DownloadName = "";
             }
@@ -391,7 +428,10 @@ namespace MemGuard.Core
                     r.ReleaseSummary = "";
                     r.DownloadUrl = BuildDirectDownloadUrl(tag);
                     if (r.DownloadUrl.StartsWith(ProjectUrl + "/releases/download/", StringComparison.OrdinalIgnoreCase))
-                        r.DownloadName = "MemGuard_" + tag + "_portable.zip";
+                    {
+                        r.DownloadName = "MemGuard_" + tag + "_Setup.exe";
+                        r.IsInstaller = true;
+                    }
                     r.Success = true;
                     r.HasUpdate = IsNewerVersion(latest, currentVersion);
                     if (r.HasUpdate && (string.IsNullOrEmpty(r.DownloadUrl) || r.DownloadUrl == ReleasesUrl)) r.DownloadUrl = r.ReleaseUrl;
@@ -423,6 +463,21 @@ namespace MemGuard.Core
                 error = string.IsNullOrEmpty(ex.Message) ? ex.GetType().Name : ex.Message;
                 return false;
             }
+        }
+
+        private static string ParseSha256Digest(string digest)
+        {
+            if (string.IsNullOrEmpty(digest)) return "";
+            string s = digest.Trim();
+            if (s.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
+            if (s.Length != 64) return "";
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return "";
+            }
+            return s.ToLowerInvariant();
         }
 
         private static string GetString(Dictionary<string, object> data, string key)
