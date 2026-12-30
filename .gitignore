@@ -1,0 +1,13 @@
+# Build output (build.ps1)
+/dist/
+
+# Runtime data, logs and isolated self-test data
+/data/
+/selftest-data/
+/selftest-data-*/
+/tests-selftest-data*/
+
+# Editor / IDE local files
+.vs/
+*.user
+*.suo
