@@ -16,6 +16,7 @@ namespace MemGuard.UI
     {
         internal const string AppTitle = "内存小憩";
         private const int ResizeFrameLogical = 5;
+        private static readonly string ExitRequestFlag = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MemGuard.exit.request");
 
         private readonly GuardEngine _engine;
         private readonly Sidebar _sidebar;
@@ -842,6 +843,7 @@ namespace MemGuard.UI
         {
             try
             {
+                CheckExitRequest();
                 try { GuardSnapshot s = _engine.Snapshot; if (s != null) _snap = s; } catch (Exception) { }
                 SyncElevated();
                 UpdateSidebarState();
@@ -853,6 +855,29 @@ namespace MemGuard.UI
             {
                 UiLog.Error("界面刷新异常", ex);
             }
+        }
+
+        /// <summary>
+        /// The installer/uninstaller (which may run at a lower integrity level than an elevated app) asks a running
+        /// copy to exit by writing its target folder into %TEMP%\MemGuard.exit.request. Only a request naming this
+        /// executable's own folder is honored, so a test/other copy is never closed by accident.
+        /// </summary>
+        private void CheckExitRequest()
+        {
+            try
+            {
+                string flag = ExitRequestFlag;
+                if (!System.IO.File.Exists(flag)) return;
+                string target = "";
+                try { target = System.IO.File.ReadAllText(flag).Trim().Trim('"'); } catch (Exception) { }
+                string selfDir = "";
+                try { selfDir = System.IO.Path.GetDirectoryName(Application.ExecutablePath) ?? ""; } catch (Exception) { }
+                if (target.Length > 0 && selfDir.Length > 0
+                    && !string.Equals(target.TrimEnd('\\'), selfDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+                try { System.IO.File.Delete(flag); } catch (Exception) { }
+                RequestExit();
+            }
+            catch (Exception) { }
         }
 
         // ---- Window lifecycle ----

@@ -1754,9 +1754,9 @@ namespace MemGuard.UI
                     ry += 22f;
                     OpEllipsis(body, "项目地址：" + UpdateChecker.ProjectUrl, innerX, ry, innerW, 17f, 11.2f, FontStyle.Regular, Theme.TextSoft, StringAlignment.Near);
                     ry += 20f;
-                    OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 仅点击「检测更新」时访问 GitHub Releases（失败回退发布页）；不自动联网。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
+            OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 仅点击「检测更新」时访问 GitHub Releases；发现新版会自动下载安装包，点「立即安装」才升级。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
                     ry += 24f;
-                    string ustatus = string.IsNullOrEmpty(_updateStatus) ? "点击「检测更新」查看是否有新版本；也可以点「项目地址」打开 GitHub 项目主页。" : _updateStatus;
+            string ustatus = string.IsNullOrEmpty(_updateStatus) ? "点击「检测更新」查看新版本；发现新版后更新窗口会自动下载安装包，点「立即安装」才退出并升级。" : _updateStatus;
                     Color ucol = _updateError ? Theme.WarningSoft : (_updateHasNew ? Theme.SuccessText : Theme.TextSoft);
                     Font uf = Theme.F(11.2f, _updateHasNew ? FontStyle.Bold : FontStyle.Regular);
                     List<string> ulines = Theme.Wrap(g, ustatus, uf, innerW);
@@ -1774,7 +1774,7 @@ namespace MemGuard.UI
                     ry += ubh + 8f;
                     float uh = ry + 6f - cardTop;
                     OpCard(_ops, x, cardTop, cw, uh);
-                    OpHeader(_ops, x, cardTop, cw, IconKind.Refresh, Theme.Accent2, "项目与更新", "项目地址入口与手动检测更新；仅在点击时访问 GitHub，不自动联网");
+            OpHeader(_ops, x, cardTop, cw, IconKind.Refresh, Theme.Accent2, "项目与更新", "手动检测更新；仅在点击后访问 GitHub，发现新版自动下载安装包");
                     _ops.AddRange(body);
                     cy = cardTop + uh + 14f;
                 }
