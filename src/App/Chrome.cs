@@ -40,12 +40,94 @@ namespace MemGuard.UI
     }
 
     /// <summary>Left navigation rail: brand, nav buttons with spring indicator, guard mascot card in simple mode, badge and exit.</summary>
+    /// <summary>Compact sidebar card that jumps to 专业模式 → 设置 → 虚拟内存 (simple mode only).</summary>
+    internal sealed class SidebarVmLink : Button, IThemeAware
+    {
+        private bool _hover;
+        private bool _pressed;
+
+        public SidebarVmLink()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            BackColor = Theme.Sidebar;
+            ForeColor = Theme.Text;
+            Cursor = Cursors.Hand;
+            TabStop = true;
+            UseMnemonic = false;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "虚拟内存：查看 / 设置";
+            AccessibleDescription = "跳转到专业模式 → 设置 → 虚拟内存，查看或修改页面文件设置";
+            Size = Theme.R(168, 34);
+        }
+
+        public void ApplyTheme()
+        {
+            BackColor = Theme.Sidebar;
+            ForeColor = Theme.Text;
+            Invalidate();
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            if (!Enabled) { _hover = false; _pressed = false; }
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs mevent)
+        {
+            if (mevent.Button == MouseButtons.Left) { _pressed = true; Invalidate(); }
+            base.OnMouseDown(mevent);
+        }
+        protected override void OnMouseUp(MouseEventArgs mevent)
+        {
+            if (_pressed) { _pressed = false; Invalidate(); }
+            base.OnMouseUp(mevent);
+        }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Theme.Prepare(g);
+            g.Clear(BackColor);
+            float w = ClientSize.Width / Theme.S;
+            float h = ClientSize.Height / Theme.S;
+            if (w <= 2f || h <= 2f) return;
+            g.ScaleTransform(Theme.S, Theme.S);
+            bool active = Enabled && (_hover || _pressed);
+            RectangleF r = new RectangleF(0.5f, 0.5f, w - 1f, h - 1f);
+            Color fill = Theme.Mix(Theme.Card, Theme.Accent, _pressed ? 0.16f : (_hover ? 0.11f : 0.055f));
+            Color border = active ? Theme.Mix(Theme.SelectedBorder, Theme.Accent, 0.40f) : Theme.SelectedBorder;
+            Theme.FillRound(g, r, 13f, fill);
+            Theme.StrokeRound(g, r, 13f, border, 1f);
+            if (Focused && ShowFocusCues && Enabled)
+                Theme.StrokeRound(g, new RectangleF(1.8f, 1.8f, w - 3.6f, h - 3.6f), 11.2f, Theme.Alpha(Theme.Accent, 190), 1.3f);
+            float cy = h / 2f;
+            Theme.Circle(g, 23f, cy, 13.5f, Theme.Mix(Theme.Card, Theme.Accent, active ? 0.27f : 0.18f));
+            IconArtist.Draw(g, IconKind.Chip, new RectangleF(15.5f, cy - 7.5f, 15f, 15f), Theme.AccentText, 1.8f);
+            Theme.Draw(g, "虚拟内存", Theme.F(11.6f, FontStyle.Bold), Theme.Text, 44f, 4.2f);
+            Theme.Draw(g, "查看 / 设置", Theme.F(9.4f, FontStyle.Regular), active ? Theme.AccentText : Theme.Muted, 44f, 21f);
+            IconArtist.Draw(g, IconKind.ChevronRight, new RectangleF(w - 25f, cy - 6f, 12f, 12f), active ? Theme.AccentText : Theme.Muted, 1.7f);
+        }
+    }
+
+    /// <summary>Left navigation rail: brand, nav buttons with spring indicator, guard mascot card in simple mode, badge and exit.</summary>
     internal sealed class Sidebar : Control, IThemeAware
     {
         private readonly MainForm _host;
         private readonly NavButton[] _nav = new NavButton[4];
         private readonly SlidePill _indicator;
         private readonly PillButton _exit;
+        private readonly SidebarVmLink _vmLink;
+        private const float SimpleVmHeight = 40f;
+        private const float SimpleVmGap = 20f;
+        private const float SimpleCardHeight = 172f;
         private bool _elevated;
         private bool _simple;
         private bool _autoOn = true;
@@ -90,6 +172,13 @@ namespace MemGuard.UI
             _exit.AccessibleDescription = "退出内存小憩并停止后台守护";
             _exit.Click += delegate { _host.RequestExit(); };
             Controls.Add(_exit);
+            for (int i = 0; i < _nav.Length; i++) _nav[i].TabIndex = i;
+            _vmLink = new SidebarVmLink();
+            _vmLink.TabIndex = 4;
+            _vmLink.Click += delegate { _host.OpenVirtualMemorySettings(); };
+            _vmLink.Visible = false;
+            Controls.Add(_vmLink);
+            _exit.TabIndex = 5;
             Animator.Frame += OnFrame;
         }
 
@@ -133,6 +222,7 @@ namespace MemGuard.UI
             _simple = simple;
             for (int i = 0; i < _nav.Length; i++) _nav[i].Visible = !simple;
             _indicator.Visible = !simple;
+            LayoutChildren();
             Invalidate();
         }
 
@@ -167,7 +257,35 @@ namespace MemGuard.UI
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            UpdateRoundedRegion();
             LayoutChildren();
+        }
+
+        /// <summary>Rounds the sidebar corners concentrically with the 18px outer window curve (5px frame + 13px radius) so the tinted top band no longer looks square or pressed against the frame. Maximized windows stay square/edge-to-edge.</summary>
+        private void UpdateRoundedRegion()
+        {
+            try
+            {
+                if (ClientSize.Width <= 2 || ClientSize.Height <= 2) { Region = null; return; }
+                if (_host != null && _host.WindowState == FormWindowState.Maximized) { Region = null; return; }
+                float r = Theme.Px(13f);
+                if (r < 1f) { Region = null; return; }
+                float w = ClientSize.Width, h = ClientSize.Height;
+                if (r * 2f > w) r = w / 2f;
+                if (r * 2f > h) r = h / 2f;
+                using (GraphicsPath path = new GraphicsPath())
+                {
+                    path.AddArc(0f, 0f, r * 2f, r * 2f, 180f, 90f);
+                    path.AddArc(w - r * 2f, 0f, r * 2f, r * 2f, 270f, 90f);
+                    path.AddArc(w - r * 2f, h - r * 2f, r * 2f, r * 2f, 0f, 90f);
+                    path.AddArc(0f, h - r * 2f, r * 2f, r * 2f, 90f, 90f);
+                    path.CloseFigure();
+                    Region old = Region;
+                    Region = new Region(path);
+                    if (old != null) old.Dispose();
+                }
+            }
+            catch (Exception) { }
         }
 
         private void LayoutChildren()
@@ -187,6 +305,14 @@ namespace MemGuard.UI
             int ey = Math.Max(Theme.Px(20), ClientSize.Height - Theme.Px(12) - eh);
             _exit.Bounds = new Rectangle(x, ey, bw, eh);
             _indicator.Bounds = new Rectangle(Theme.Px(4), Theme.Px(_selPos.Value - 10f), Theme.Px(4), Theme.Px(20));
+            if (_vmLink != null)
+            {
+                float statsTop, statsH, vmTop;
+                bool showVm;
+                ComputeSimpleCardLayout(ClientSize.Height / Theme.S, out statsTop, out statsH, out vmTop, out showVm);
+                _vmLink.Bounds = new Rectangle(Theme.Px(14f), Theme.Px(vmTop), Math.Max(10, ClientSize.Width - Theme.Px(28f)), Theme.Px(SimpleVmHeight));
+                _vmLink.Visible = _simple && showVm;
+            }
             PositionIndicator();
         }
 
@@ -248,7 +374,7 @@ namespace MemGuard.UI
             float sigY = verY - 5f - 13f;
             float badgeY = sigY - 6f - 32f;
 
-            if (_simple) PaintStatsCard(g, w, badgeY);
+            if (_simple) PaintStatsCard(g, w, h);
 
             RectangleF badge = new RectangleF(12f, badgeY, w - 24f, 32f);
             Color bbg = _elevated ? Theme.Mix(Theme.Card, Theme.Success, 0.15f) : Theme.BannerBg;
@@ -261,7 +387,7 @@ namespace MemGuard.UI
             else IconArtist.Draw(g, IconKind.Lock, new RectangleF(badge.X + 24f, badge.Y + 9f, 13f, 13f), bfg, 1.7f);
             Theme.DrawEllipsis(g, _elevated ? "管理员模式 · 完整功能" : "受限模式 · 仅用户态整理", Theme.F(11.2f, FontStyle.Bold), bfg, new RectangleF(badge.X + 43f, badge.Y, badge.Width - 48f, badge.Height), StringAlignment.Near);
 
-            Theme.Draw(g, "v1.4.4", Theme.F(10.8f, FontStyle.Regular), Theme.Muted, 22f, verY + 1f);
+            Theme.Draw(g, "v" + UpdateChecker.CurrentVersion, Theme.F(10.8f, FontStyle.Regular), Theme.Muted, 22f, verY + 1f);
             Theme.DrawRight(g, "本地运行 · 不自动联网", Theme.F(10.4f, FontStyle.Regular), Theme.Muted, w - 22f, verY + 1.5f);
             // Developer credit (shared by simple & professional modes, above the version row).
             Theme.DrawEllipsis(g, "开发：路人酒九 & 鲸宝", Theme.F(9.9f, FontStyle.Regular), Theme.Muted, new RectangleF(22f, sigY, w - 40f, 14f), StringAlignment.Near);
@@ -308,15 +434,38 @@ namespace MemGuard.UI
             Theme.DrawRight(g, value, Theme.F(10.8f, FontStyle.Bold), Theme.Text, rx, y);
         }
 
-        private void PaintStatsCard(Graphics g, float w, float badgeY)
+        /// <summary>Shared geometry for the simple-mode stats card and the optional virtual-memory jump entry.</summary>
+        private static void ComputeSimpleCardLayout(float h, out float statsTop, out float statsH, out float vmTop, out bool showVm)
         {
-            GuardSnapshot s = _stats;
+            statsTop = 0f; statsH = 0f; vmTop = 0f; showVm = false;
+            float badgeY = h - 129f;
             float regionTop = 268f;
             float regionBottom = badgeY - 12f;
             float avail = regionBottom - regionTop;
             if (avail < 128f) return;
-            float cardH = Math.Min(176f, avail);
-            float top = regionTop + Math.Max(0f, (avail - cardH) / 2f);
+            // The stats card + jump entry form one vertically centred block, using a 20px rhythm inside and a small margin to the badge.
+            const float minStatsH = 150f;
+            if (avail >= minStatsH + SimpleVmGap + SimpleVmHeight)
+            {
+                showVm = true;
+                statsH = Math.Min(SimpleCardHeight, avail - SimpleVmGap - SimpleVmHeight);
+                float blockH = statsH + SimpleVmGap + SimpleVmHeight;
+                statsTop = regionTop + Math.Max(0f, (avail - blockH) / 2f);
+                vmTop = statsTop + statsH + SimpleVmGap;
+                return;
+            }
+            // Short windows: keep the two cards without the jump entry; it returns as soon as there is room for both.
+            statsH = Math.Min(SimpleCardHeight, avail);
+            statsTop = regionTop + Math.Max(0f, (avail - statsH) / 2f);
+        }
+
+        private void PaintStatsCard(Graphics g, float w, float h)
+        {
+            GuardSnapshot s = _stats;
+            float top, cardH, vmTop;
+            bool showVm;
+            ComputeSimpleCardLayout(h, out top, out cardH, out vmTop, out showVm);
+            if (cardH < 1f) return;
             bool compact = cardH < 170f;
             RectangleF c = new RectangleF(14f, top, w - 28f, cardH);
             Theme.FillRound(g, c, 16f, Theme.Mix(Theme.Card, Theme.Accent, 0.045f));
@@ -443,6 +592,45 @@ namespace MemGuard.UI
         {
             base.OnResize(e);
             LayoutButtons();
+            UpdateTopRightCornerRegion();
+        }
+
+        /// <summary>Rounds the title bar's top-right corner concentrically with the 18px window border (5px frame + 13px radius) and keeps the outer border visible. Maximized windows stay edge-to-edge.</summary>
+        private void UpdateTopRightCornerRegion()
+        {
+            try
+            {
+                if (ClientSize.Width <= 2 || ClientSize.Height <= 2 || _host == null || _host.WindowState == FormWindowState.Maximized)
+                {
+                    Region oldMax = Region;
+                    Region = null;
+                    if (oldMax != null) oldMax.Dispose();
+                    return;
+                }
+                float radius = Theme.Px(13f);
+                if (radius < 1f)
+                {
+                    Region oldNone = Region;
+                    Region = null;
+                    if (oldNone != null) oldNone.Dispose();
+                    return;
+                }
+                float w = ClientSize.Width, h = ClientSize.Height;
+                if (radius * 2f > w) radius = w / 2f;
+                if (radius * 2f > h) radius = h / 2f;
+                using (GraphicsPath path = new GraphicsPath())
+                {
+                    path.AddLine(new PointF(0f, 0f), new PointF(w - radius, 0f));
+                    path.AddArc(w - radius * 2f, 0f, radius * 2f, radius * 2f, 270f, 90f);
+                    path.AddLine(new PointF(w, radius), new PointF(w, h));
+                    path.AddLine(new PointF(w, h), new PointF(0f, h));
+                    path.CloseFigure();
+                    Region old = Region;
+                    Region = new Region(path);
+                    if (old != null) old.Dispose();
+                }
+            }
+            catch (Exception) { }
         }
 
         private void LayoutButtons()

@@ -134,6 +134,8 @@ namespace MemGuard.UI
         protected virtual void OnActivated() { }
         protected virtual void OnDeactivated() { }
         protected virtual void OnHostShown() { }
+        /// <summary>Called when the main window is hidden to the tray, so pages can release large rendering caches.</summary>
+        public virtual void OnHostHidden() { }
         public virtual void RefreshData(GuardSnapshot snap, bool force) { }
         public virtual void OnThemeChanged() { Invalidate(); }
 

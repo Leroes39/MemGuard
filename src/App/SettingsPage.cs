@@ -22,6 +22,7 @@ namespace MemGuard.UI
         private readonly PillButton _save;
         private readonly PillButton _reset;
         private float _x0, _cw, _bannerTop, _viewY, _footerY, _footerTextW;
+        private float _vmCardTop;
         private bool _banner;
         private bool _layoutOk;
 
@@ -216,6 +217,9 @@ namespace MemGuard.UI
             AddScrollControl(_btnOpenDir);
             AddScrollControl(_btnCheckUpdate);
             AddScrollControl(_btnProject);
+            AttachScrollBackdrop(_btnOpenDir);
+            AttachScrollBackdrop(_btnCheckUpdate);
+            AttachScrollBackdrop(_btnProject);
 
             // Appearance swatches (live, instant save)
             IList<ThemePalette> palettes = Theme.AllPalettes;
@@ -252,6 +256,7 @@ namespace MemGuard.UI
             _vmApplyBtn.Surface = SurfaceKind.Card;
             _vmApplyBtn.AccessibleName = "应用虚拟内存设置";
             _vmApplyBtn.AccessibleDescription = "确认后修改 Windows 虚拟内存（页面文件）配置，需要管理员权限，通常需要重启后生效";
+            AttachScrollBackdrop(_vmApplyBtn);
             _vmApplyBtn.Click += OnVmApplyClick;
             AddScrollControl(_vmApplyBtn);
             _vmDrivePanel = new Panel();
@@ -1181,6 +1186,31 @@ namespace MemGuard.UI
             }
         }
 
+        // ---- Large rendering cache lifetime ----
+        /// <summary>Frees the full scroll-content bitmap (several MB) when settings is left or hidden; EnsureContentCache rebuilds it on demand.</summary>
+        private void ReleaseContentCache()
+        {
+            try
+            {
+                if (_cacheBmp != null) { _cacheBmp.Dispose(); _cacheBmp = null; }
+                _cacheDirty = true;
+                _cacheDeferred = false;
+                _cacheThemeId = "";
+            }
+            catch (Exception) { }
+        }
+
+        protected override void OnDeactivated()
+        {
+            ReleaseContentCache();
+            base.OnDeactivated();
+        }
+
+        public override void OnHostHidden()
+        {
+            ReleaseContentCache();
+        }
+
         // ---- Page layout ----
         protected override void OnResize(EventArgs e)
         {
@@ -1236,6 +1266,21 @@ namespace MemGuard.UI
             catch (Exception) { }
         }
 
+        /// <summary>Scroll the settings list so the virtual-memory card header is visible (sidebar jump target).</summary>
+        internal void ScrollToVmCard()
+        {
+            try
+            {
+                if (!_layoutOk) ComputePageLayout();
+                BuildContent(); ApplyScroll();
+                float target = Math.Max(0f, _vmCardTop - 6f);
+                ScrollTo(Math.Min(target, MaxScroll()));
+                ApplyScrollPositions();
+                Invalidate();
+            }
+            catch (Exception) { }
+        }
+
         internal void ScrollToBottomForTest()
         {
             try { BuildContent(); ApplyScroll(); ScrollTo(MaxScroll()); ApplyScrollPositions(); Invalidate(); } catch (Exception) { }
@@ -1273,14 +1318,14 @@ namespace MemGuard.UI
             ops.Add(delegate(Graphics g) { Theme.DrawCard(g, new RectangleF(x, y, w, h), 15f); });
         }
 
-        private void OpHeader(List<Action<Graphics>> ops, float x, float y, float w, IconKind icon, Color accent, string title, string desc)
+        private void OpHeader(List<Action<Graphics>> ops, float x, float y, float w, IconKind icon, Color accent, string title, string desc, float reserveRight = 0f)
         {
             ops.Add(delegate(Graphics g)
             {
                 Theme.FillRound(g, new RectangleF(x + 18f, y + 15f, 30f, 30f), 9f, Theme.Alpha(accent, 28));
                 IconArtist.Draw(g, icon, new RectangleF(x + 25.5f, y + 22.5f, 15f, 15f), Theme.Ink(accent), 1.9f);
                 Theme.Draw(g, title, Theme.F(14.5f, FontStyle.Bold), Theme.Text, x + 59f, y + 10f);
-                Theme.DrawEllipsis(g, desc, Theme.F(11.2f, FontStyle.Regular), Theme.Muted, new RectangleF(x + 59f, y + 31f, w - 59f - 18f, 17f), StringAlignment.Near);
+                Theme.DrawEllipsis(g, desc, Theme.F(11.2f, FontStyle.Regular), Theme.Muted, new RectangleF(x + 59f, y + 31f, Math.Max(80f, w - 59f - 18f - reserveRight), 17f), StringAlignment.Near);
             });
         }
 
@@ -1485,8 +1530,7 @@ namespace MemGuard.UI
                         OpEllipsis(body, "未发现可作为页面文件位置的本地固定磁盘。", innerX, ry, innerW, 16f, 11.2f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
                         ry += 20f;
                     }
-                    SetControlRect(_vmApplyBtn, innerX, ry, 176f, 36f);
-                    ry += 36f + 6f;
+                    ry += 4f;
                     bool elevatedNow = Host.IsElevatedUi;
                     string hint;
                     Color hintColor;
@@ -1510,8 +1554,11 @@ namespace MemGuard.UI
                     }
                     ry += hcount * 16f + 12f;
                     float h = ry - cardTop;
+                    _vmCardTop = cardTop;
                     OpCard(_ops, x, cardTop, cw, h);
-                    OpHeader(_ops, x, cardTop, cw, IconKind.Chip, Theme.Accent3, "虚拟内存", "页面文件用于扩展可用内存；可设置系统管理、预设 / 自定义大小与存放盘符");
+                    // Application action lives at the top-right of the card, aligned with the header, so it stays visible without scrolling down.
+                    SetControlRect(_vmApplyBtn, x + cw - 18f - 176f, cardTop + 12f, 176f, 36f);
+                    OpHeader(_ops, x, cardTop, cw, IconKind.Chip, Theme.Accent3, "虚拟内存", "页面文件用于扩展可用内存；可设置系统管理、预设 / 自定义大小与存放盘符", 188f);
                     _ops.AddRange(body);
                     cy = cardTop + h + 14f;
                 }
@@ -1704,6 +1751,58 @@ namespace MemGuard.UI
             }
             _contentH = cy;
             _cacheDirty = true;
+        }
+
+        /// <summary>Makes an in-scroll pill paint the exact settings content slice behind it (used by every card button: VM apply, data folder, project, update).</summary>
+        private void AttachScrollBackdrop(PillButton button)
+        {
+            button.PaintBackdrop = delegate(Graphics g, Rectangle bounds) { PaintScrollButtonBackdrop(button, g, bounds); };
+        }
+
+        /// <summary>
+        /// Paints the exact slice of the settings content cache behind a scroll-card pill button.
+        /// The card surface, shadows and glass treatment are already part of the cache; copying the matching slice
+        /// keeps the button background seamless in every theme instead of leaving a flat-colored square.
+        /// </summary>
+        private void PaintScrollButtonBackdrop(PillButton button, Graphics g, Rectangle bounds)
+        {
+            try
+            {
+                EnsureContentCache();
+                if (_cacheBmp == null)
+                {
+                    g.Clear(Theme.Card);
+                    return;
+                }
+                float s = Theme.S;
+                int viewPxH = Math.Max(1, _scroll.Height);
+                int offPx = (int)Math.Round(_scrollOffset * s);
+                if (offPx < 0) offPx = 0;
+                int maxOff = Math.Max(0, _cacheBmp.Height - viewPxH);
+                if (offPx > maxOff) offPx = maxOff;
+                int srcX = button.Left;
+                int srcY = button.Top + offPx;
+                int w = Math.Min(bounds.Width, _cacheBmp.Width - srcX);
+                int h = Math.Min(bounds.Height, _cacheBmp.Height - srcY);
+                g.Clear(Theme.Card);
+                if (srcX < 0 || srcY < 0 || w <= 0 || h <= 0) return;
+                Rectangle src = new Rectangle(srcX, srcY, w, h);
+                GraphicsState st = g.Save();
+                try
+                {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.CompositingQuality = CompositingQuality.HighSpeed;
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.SmoothingMode = SmoothingMode.None;
+                    g.DrawImage(_cacheBmp, new Rectangle(0, 0, w, h), src, GraphicsUnit.Pixel);
+                }
+                finally { g.Restore(st); }
+            }
+            catch (Exception)
+            {
+                try { g.Clear(Theme.Card); } catch (Exception) { }
+            }
         }
 
         private void OnScrollPaint(object sender, PaintEventArgs e)

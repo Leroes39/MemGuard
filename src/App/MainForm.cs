@@ -326,6 +326,23 @@ namespace MemGuard.UI
             WakeAmbient(1.2f);
         }
 
+        /// <summary>Jump from the simple-mode sidebar entry to 专业模式 → 设置 → 虚拟内存.</summary>
+        internal void OpenVirtualMemorySettings()
+        {
+            try
+            {
+                if (_simple) SetSimpleModeFromUi(false);
+                if (_simple) return;
+                ShowPage(PageId.Settings);
+                _settings.ScrollToVmCard();
+                WakeAmbient(1.2f);
+            }
+            catch (Exception ex)
+            {
+                UiLog.Error("打开虚拟内存设置失败", ex);
+            }
+        }
+
         internal void SetSimpleModeFromUi(bool simple)
         {
             if (simple == _simple) { _titleBar.SetSimpleMode(_simple, false); return; }
@@ -861,6 +878,45 @@ namespace MemGuard.UI
             _sidebar.Bounds = new Rectangle(frame, frame, sw, Math.Max(10, h - frame * 2));
             _titleBar.Bounds = new Rectangle(frame + sw, frame, Math.Max(10, w - frame * 2 - sw), tbH);
             _pageHost.Bounds = new Rectangle(frame + sw, frame + tbH, Math.Max(10, w - frame * 2 - sw), Math.Max(10, h - frame * 2 - tbH));
+            UpdateContentCornerRegion(max);
+        }
+
+        /// <summary>Rounds the content area's two right corners concentrically with the outer window border (5px frame + 13px radius). Its left edge stays flush with the sidebar. Maximized windows stay edge-to-edge.</summary>
+        private void UpdateContentCornerRegion(bool max)
+        {
+            try
+            {
+                if (_pageHost == null) return;
+                Region old = _pageHost.Region;
+                if (max || _pageHost.Width <= 2 || _pageHost.Height <= 2)
+                {
+                    _pageHost.Region = null;
+                    if (old != null) old.Dispose();
+                    return;
+                }
+                float radius = Theme.Px(13f);
+                if (radius < 1f)
+                {
+                    _pageHost.Region = null;
+                    if (old != null) old.Dispose();
+                    return;
+                }
+                float w = _pageHost.Width, h = _pageHost.Height;
+                if (radius * 2f > w) radius = w / 2f;
+                if (radius * 2f > h) radius = h / 2f;
+                using (GraphicsPath path = new GraphicsPath())
+                {
+                    path.AddLine(new PointF(0f, 0f), new PointF(w - radius, 0f));
+                    path.AddArc(w - radius * 2f, 0f, radius * 2f, radius * 2f, 270f, 90f);
+                    path.AddLine(new PointF(w, radius), new PointF(w, h - radius));
+                    path.AddArc(w - radius * 2f, h - radius * 2f, radius * 2f, radius * 2f, 0f, 90f);
+                    path.AddLine(new PointF(w - radius, h), new PointF(0f, h));
+                    path.CloseFigure();
+                    _pageHost.Region = new Region(path);
+                }
+                if (old != null) old.Dispose();
+            }
+            catch (Exception) { }
         }
 
         private void UpdateRegion()
@@ -908,6 +964,10 @@ namespace MemGuard.UI
             else if (!Visible && _ready)
             {
                 StopAnimator();
+                try { if (_current != null) _current.OnHostHidden(); } catch (Exception) { }
+                // Hidden tray state: drop large page caches, then release our own working set (self only, never other processes).
+                try { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); } catch (Exception) { }
+                try { MemoryCleaner.TrimOwnWorkingSet(); } catch (Exception) { }
             }
         }
 

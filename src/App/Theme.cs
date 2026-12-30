@@ -506,12 +506,18 @@ namespace MemGuard.UI
         }
 
         /// <summary>Soft themed card with layered shadow, subtle top tint and 1px border.</summary>
+        /// <remarks>
+        /// KEEP THE CARD INTERIOR A FLAT Card FILL. ToggleSwitch / Stepper / OptionCard / RingView and the in-scroll
+        /// buttons clear their own rectangle with Theme.Card; any top sheen, gradient or translucency here immediately
+        /// shows up as pale square patches around those controls. Glass keeps its halo + highlight border only.
+        /// If a future card really needs a gradient interior, every control on it must paint a matching backdrop slice.
+        /// </remarks>
         public static void DrawCard(Graphics g, RectangleF r, float radius)
         {
             if (r.Width <= 2f || r.Height <= 2f) return;
             if (Glass)
             {
-                // Frosted glass card: soft blue-violet halo, translucent frost fill, mirror highlight border.
+                // Frosted glass look via the blue-violet halo + mirror highlight border; the interior stays flat Card for control consistency.
                 for (int i = 4; i >= 1; i--)
                 {
                     int a = (int)Math.Max(1f, 22f / (i * 0.8f + 0.5f));
@@ -519,20 +525,7 @@ namespace MemGuard.UI
                     FillRound(g, sr, radius + i, Color.FromArgb(a, 96, 116, 190));
                 }
                 using (GraphicsPath p = Round(r, radius))
-                {
-                    using (SolidBrush b = new SolidBrush(Color.FromArgb(174, 250, 252, 255))) g.FillPath(b, p);
-                    GraphicsState st = g.Save();
-                    g.SetClip(p, CombineMode.Intersect);
-                    using (LinearGradientBrush lb = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1f, r.Width, Math.Min(r.Height, 170f) + 2f), Color.FromArgb(150, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical))
-                    {
-                        g.FillRectangle(lb, r.X, r.Y, r.Width, Math.Min(r.Height, 170f));
-                    }
-                    using (LinearGradientBrush lb2 = new LinearGradientBrush(new RectangleF(r.X, r.Bottom - 90f, r.Width, 92f), Color.FromArgb(0, 190, 208, 255), Color.FromArgb(46, 190, 208, 255), LinearGradientMode.Vertical))
-                    {
-                        g.FillRectangle(lb2, r.X, r.Bottom - 90f, r.Width, 92f);
-                    }
-                    g.Restore(st);
-                }
+                using (SolidBrush b = new SolidBrush(Card)) g.FillPath(b, p);
                 StrokeRound(g, new RectangleF(r.X + 0.75f, r.Y + 0.75f, r.Width - 1.5f, r.Height - 1.5f), radius, Color.FromArgb(235, 255, 255, 255), 1.5f);
                 StrokeRound(g, new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f), radius, Color.FromArgb(120, 160, 184, 232), 1f);
                 return;
@@ -550,17 +543,6 @@ namespace MemGuard.UI
             using (SolidBrush b = new SolidBrush(Card))
             {
                 g.FillPath(b, p);
-                float sheenH = Math.Min(r.Height, 150f);
-                if (sheenH > 8f && CardTint.ToArgb() != Card.ToArgb())
-                {
-                    GraphicsState st = g.Save();
-                    g.SetClip(p, CombineMode.Intersect);
-                    using (LinearGradientBrush lb = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1f, r.Width, sheenH + 2f), CardTint, Card, LinearGradientMode.Vertical))
-                    {
-                        g.FillRectangle(lb, r.X, r.Y, r.Width, sheenH);
-                    }
-                    g.Restore(st);
-                }
             }
             StrokeRound(g, new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f), radius, Border, 1f);
         }

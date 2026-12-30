@@ -56,6 +56,7 @@ namespace MemGuard.UI
             _btnRefresh.AccessibleName = "刷新日志";
             _btnRefresh.Click += delegate { Reload(true); };
             Controls.Add(_btnRefresh);
+            AttachHeaderBackdrop(_btnRefresh);
 
             _btnOpen = new PillButton();
             _btnOpen.Kind = ButtonKind.Secondary;
@@ -66,6 +67,7 @@ namespace MemGuard.UI
             _btnOpen.AccessibleName = "打开日志文件";
             _btnOpen.Click += delegate { OpenLogFile(); };
             Controls.Add(_btnOpen);
+            AttachHeaderBackdrop(_btnOpen);
 
             _btnCopy = new PillButton();
             _btnCopy.Kind = ButtonKind.Secondary;
@@ -76,6 +78,7 @@ namespace MemGuard.UI
             _btnCopy.AccessibleName = "复制全部日志";
             _btnCopy.Click += delegate { CopyAll(); };
             Controls.Add(_btnCopy);
+            AttachHeaderBackdrop(_btnCopy);
         }
 
         protected override void Dispose(bool disposing)
@@ -342,6 +345,33 @@ namespace MemGuard.UI
         {
             base.OnMouseUp(e);
             if (_dragThumb) { _dragThumb = false; Capture = false; Invalidate(); }
+        }
+
+        // ---- Header background (page gradient) ----
+        /// <summary>Paints the page-backdrop slice behind a header button so its pill never shows a flat-colored square.</summary>
+        private void AttachHeaderBackdrop(PillButton button)
+        {
+            button.PaintBackdrop = delegate(Graphics g, Rectangle bounds)
+            {
+                try
+                {
+                    float pw = ClientSize.Width / Theme.S;
+                    float ph = ClientSize.Height / Theme.S;
+                    Theme.PaintBackdropForChild(g, pw, ph, button.Left, button.Top);
+                }
+                catch (Exception)
+                {
+                    try { g.Clear(Theme.Bg); } catch (Exception) { }
+                }
+            };
+        }
+
+        /// <summary>Keep the header buttons in sync while the theme-switch pulse / ambient drift repaints the page backdrop.</summary>
+        public override void OnBackdropRefreshed()
+        {
+            if (_btnRefresh != null && _btnRefresh.Visible) _btnRefresh.Invalidate();
+            if (_btnOpen != null && _btnOpen.Visible) _btnOpen.Invalidate();
+            if (_btnCopy != null && _btnCopy.Visible) _btnCopy.Invalidate();
         }
 
         // ---- Header actions ----
