@@ -28,6 +28,9 @@ namespace MemGuard.UI
         private readonly bool _installerMode;
         private readonly PillButton _btnLater;
         private readonly PillButton _btnNow;
+        private readonly MiniCheckBox _chkAutoCheck;
+        private readonly Action<bool> _autoCheckChanged;
+        private static bool _showing;
         private readonly object _sync = new object();
 
         private Thread _downloadThread;
@@ -43,9 +46,10 @@ namespace MemGuard.UI
         private long _total = -1;
         private bool _installerLaunched;
 
-        private UpdateDialog(UpdateCheckResult result)
+        private UpdateDialog(UpdateCheckResult result, bool autoCheckEnabled, Action<bool> autoCheckChanged)
         {
             _result = result ?? new UpdateCheckResult();
+            _autoCheckChanged = autoCheckChanged;
             _installerMode = _result.IsInstaller && IsSafeInstallerUrl(_result.DownloadUrl);
             Text = ExitTitle;
             FormBorderStyle = FormBorderStyle.None;
@@ -60,7 +64,7 @@ namespace MemGuard.UI
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            ClientSize = Theme.R(560, 504);
+            ClientSize = Theme.R(560, 520);
             AccessibleName = "发现新版本 v" + _result.LatestVersion;
             string desc = "更新内容：" + (string.IsNullOrEmpty(_result.ReleaseSummary) ? "未能读取简洁更新日志" : _result.ReleaseSummary.Replace("\n", " "));
             if (_installerMode) desc += " 检测到新版本后会自动下载安装包，点击立即安装后退出当前程序并升级。";
@@ -76,8 +80,8 @@ namespace MemGuard.UI
             _btnLater.AccessibleName = "稍后";
             _btnLater.AccessibleDescription = "关闭提示并取消本次下载，稍后再更新";
             _btnLater.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
-            _btnLater.Bounds = Theme.R(258, 416, 110, 38);
-            _btnLater.TabIndex = 0;
+            _btnLater.Bounds = Theme.R(258, 430, 110, 38);
+            _btnLater.TabIndex = 1;
             Controls.Add(_btnLater);
 
             _btnNow = new PillButton();
@@ -86,9 +90,20 @@ namespace MemGuard.UI
             _btnNow.FontSize = 12.5f;
             _btnNow.Radius = 12f;
             _btnNow.Click += OnUpdateNow;
-            _btnNow.Bounds = Theme.R(376, 416, 150, 38);
-            _btnNow.TabIndex = 1;
+            _btnNow.Bounds = Theme.R(376, 430, 150, 38);
+            _btnNow.TabIndex = 2;
             Controls.Add(_btnNow);
+
+            _chkAutoCheck = new MiniCheckBox();
+            _chkAutoCheck.Text = "自动检测更新";
+            _chkAutoCheck.Hint = "下次启动生效；可在设置 → 项目与更新中修改";
+            _chkAutoCheck.AccessibleName = "自动检测更新";
+            _chkAutoCheck.AccessibleDescription = "勾选后，启动软件时自动检测更新（每次启动一次）；取消勾选则下次启动起不再自动检测，仍可手动点击「检测更新」按钮；可在设置 → 项目与更新中修改";
+            _chkAutoCheck.Checked = autoCheckEnabled;
+            _chkAutoCheck.CheckedChanged += OnAutoCheckChanged;
+            _chkAutoCheck.Bounds = Theme.R(34, 394, 492, 22);
+            _chkAutoCheck.TabIndex = 0;
+            Controls.Add(_chkAutoCheck);
             UpdateActionButton();
 
             CancelButton = _btnLater;
@@ -577,7 +592,7 @@ namespace MemGuard.UI
 
                     string fileName = string.IsNullOrEmpty(donePath) ? ResolveSetupName() : Path.GetFileName(donePath);
                     Theme.DrawEllipsis(g, "安装包：" + fileName + " · 来源：GitHub Releases", Theme.F(10.4f, FontStyle.Regular), Theme.Muted, new RectangleF(34f, 374f, w - 68f, 18f), StringAlignment.Near);
-                    Theme.DrawEllipsis(g, "下载到临时目录 · 安装完成后自动移入回收站", Theme.F(9.8f, FontStyle.Regular), Theme.Dim, new RectangleF(34f, 438f, 214f, 18f), StringAlignment.Near);
+                    Theme.DrawEllipsis(g, "下载到临时目录 · 安装完成后自动移入回收站", Theme.F(9.8f, FontStyle.Regular), Theme.Dim, new RectangleF(34f, 449f, 214f, 18f), StringAlignment.Near);
                 }
                 else
                 {
@@ -585,7 +600,7 @@ namespace MemGuard.UI
                     Theme.DrawEllipsis(g, "此版本尚未提供安装包，点击「立即更新」将在浏览器打开下载页。", Theme.F(11.2f, FontStyle.Bold), Theme.Muted, new RectangleF(34f, 318f, w - 68f, 20f), StringAlignment.Near);
                     Theme.DrawEllipsis(g, "解压覆盖程序即可（data 目录可保留）。", Theme.F(10.4f, FontStyle.Regular), Theme.Muted, new RectangleF(34f, 342f, w - 68f, 18f), StringAlignment.Near);
                     Theme.DrawEllipsis(g, "下载文件：" + fileName + " · 浏览器打开", Theme.F(10.4f, FontStyle.Regular), Theme.Muted, new RectangleF(34f, 374f, w - 68f, 18f), StringAlignment.Near);
-                    Theme.DrawEllipsis(g, "仅手动点击时联网 · 不会自动下载或安装", Theme.F(9.8f, FontStyle.Regular), Theme.Dim, new RectangleF(34f, 438f, 214f, 18f), StringAlignment.Near);
+                    Theme.DrawEllipsis(g, "旧版发布暂无安装包 · 使用浏览器下载", Theme.F(9.8f, FontStyle.Regular), Theme.Dim, new RectangleF(34f, 449f, 214f, 18f), StringAlignment.Near);
                 }
             }
             catch (Exception)
@@ -600,6 +615,12 @@ namespace MemGuard.UI
             if (bytes >= 1024L * 1024L) return (bytes / (1024.0 * 1024.0)).ToString("0.00", CultureInfo.InvariantCulture) + " MB";
             if (bytes >= 1024L) return (bytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB";
             return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+        }
+
+        private void OnAutoCheckChanged(object sender, EventArgs e)
+        {
+            if (_autoCheckChanged == null) return;
+            try { _autoCheckChanged(_chkAutoCheck.Checked); } catch (Exception) { }
         }
 
         private void OnUpdateNow(object sender, EventArgs e)
@@ -719,10 +740,15 @@ namespace MemGuard.UI
 
         internal static void Show(Form owner, UpdateCheckResult result)
         {
+            if (_showing) return;
+            _showing = true;
             bool launchInstaller = false;
             try
             {
-                using (UpdateDialog dlg = new UpdateDialog(result))
+                MainForm main = owner as MainForm;
+                bool autoCheckEnabled = main == null ? true : main.IsStartupUpdateCheckEnabled();
+                Action<bool> autoCheckChanged = main == null ? null : new Action<bool>(main.SetStartupUpdateCheckEnabled);
+                using (UpdateDialog dlg = new UpdateDialog(result, autoCheckEnabled, autoCheckChanged))
                 {
                     dlg.ShowDialog(owner);
                     launchInstaller = dlg.InstallerLaunched;
@@ -732,6 +758,7 @@ namespace MemGuard.UI
             {
                 try { MessageBox.Show((IWin32Window)owner, "打开更新提示失败：" + ex.Message, "内存小憩", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch (Exception) { }
             }
+            finally { _showing = false; }
             if (launchInstaller)
             {
                 try

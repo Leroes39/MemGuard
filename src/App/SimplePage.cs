@@ -83,7 +83,7 @@ namespace MemGuard.UI
             _btnCheckUpdate.Radius = 12f;
             _btnCheckUpdate.Surface = SurfaceKind.Card;
             _btnCheckUpdate.AccessibleName = "检测更新";
-            _btnCheckUpdate.AccessibleDescription = "手动访问 GitHub Releases 检查最新版本；仅在点击时联网，不自动检查";
+            _btnCheckUpdate.AccessibleDescription = "手动访问 GitHub Releases 检查最新版本；启动软件时也会自动检测一次（可在设置 → 项目与更新中关闭）";
             _btnCheckUpdate.Click += OnCheckUpdateClick;
             _btnCheckUpdate.PaintBackdrop = PaintUpdateButtonBackdrop;
             Controls.Add(_btnCheckUpdate);
@@ -464,7 +464,7 @@ namespace MemGuard.UI
             if (res == null || !res.Success)
             {
                 string err = res == null || string.IsNullOrEmpty(res.Error) ? "未知错误" : res.Error;
-                MessageBox.Show(this, "检测更新失败：" + err + "\n\n请检查网络后重试，或右键托盘 →「项目地址（GitHub）」手动查看。\n（不影响本地内存整理功能）", "检测更新失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "检测更新失败：" + err + "\n\n请检查网络后重试，或到设置 →「项目与更新」手动查看。\n（不影响本地内存整理功能）", "检测更新失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             MessageBox.Show(this, "已是最新版本（v" + res.CurrentVersion + "）。", "检测更新", MessageBoxButtons.OK, MessageBoxIcon.Information);

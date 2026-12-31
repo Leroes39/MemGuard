@@ -934,6 +934,99 @@ namespace MemGuard.UI
         }
     }
 
+    /// <summary>
+    /// Small themed checkbox used in the update prompt (16px square + inline muted hint). Keeps native CheckBox
+    /// keyboard/UIA toggle behavior (Space, TogglePattern) while painting the same visual language as the app.
+    /// </summary>
+    internal sealed class MiniCheckBox : CheckBox, IThemeAware
+    {
+        private bool _hover;
+
+        public MiniCheckBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            AutoSize = false;
+            BackColor = Theme.Card;
+            ForeColor = Theme.Text;
+            Font = Theme.Native(11.2f, FontStyle.Regular);
+            Cursor = Cursors.Hand;
+            UseMnemonic = false;
+            TabStop = true;
+            AccessibleRole = AccessibleRole.CheckButton;
+        }
+
+        /// <summary>Optional muted explanatory text drawn after the label. Kept visual only; set AccessibleDescription on the control.</summary>
+        public string Hint { get; set; }
+
+        public void ApplyTheme()
+        {
+            BackColor = Theme.Card;
+            ForeColor = Theme.Text;
+            Invalidate();
+        }
+
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Graphics g = pevent.Graphics;
+            Theme.Prepare(g);
+            g.Clear(BackColor);
+            g.ScaleTransform(Theme.S, Theme.S);
+            float w = ClientSize.Width / Theme.S;
+            float h = ClientSize.Height / Theme.S;
+            if (w <= 4f || h <= 4f) return;
+
+            float boxY = (float)Math.Round((h - 16f) / 2f);
+            RectangleF box = new RectangleF(0.5f, boxY + 0.5f, 15f, 15f);
+            if (Checked)
+            {
+                Theme.FillRoundGradient(g, new RectangleF(0.5f, boxY + 0.5f, 15f, 15f), 4f, Theme.PrimaryFrom, Theme.PrimaryTo, 0f);
+            }
+            else
+            {
+                Theme.FillRound(g, box, 4f, Theme.Input);
+                Theme.StrokeRound(g, box, 4f, _hover ? Theme.Accent : Theme.BorderHi, 1.2f);
+            }
+            if (Checked)
+            {
+                using (Pen p = new Pen(Theme.PrimaryFg, 1.9f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    p.LineJoin = LineJoin.Round;
+                    g.DrawLines(p, new PointF[]
+                    {
+                        new PointF(4.2f, boxY + 8.4f),
+                        new PointF(6.9f, boxY + 11.1f),
+                        new PointF(11.8f, boxY + 5.5f)
+                    });
+                }
+            }
+
+            Font f = Theme.F(11.2f, FontStyle.Regular);
+            string label = Text ?? "";
+            SizeF ts = Theme.Measure(g, label, f);
+            Theme.Draw(g, label, f, Enabled ? Theme.Text : Theme.DisabledText, 24f, (h - ts.Height) / 2f);
+
+            if (!string.IsNullOrEmpty(Hint))
+            {
+                Font hf = Theme.F(9.9f, FontStyle.Regular);
+                SizeF hs = Theme.Measure(g, Hint, hf);
+                float hx = 24f + ts.Width + 10f;
+                RectangleF hr = new RectangleF(hx, (h - hs.Height) / 2f - 0.2f, Math.Max(10f, w - hx - 2f), Math.Max(14f, hs.Height + 2f));
+                Theme.DrawEllipsis(g, Hint, hf, Enabled ? Theme.Muted : Theme.Dim, hr, StringAlignment.Near);
+            }
+
+            if (Focused && ShowFocusCues)
+                Theme.StrokeRound(g, new RectangleF(0.5f, 0.5f, w - 1f, h - 1f), 5f, Theme.Alpha(Theme.Accent, 150), 1f);
+        }
+    }
+
     /// <summary>Double-buffered panel used for page hosting and custom scroll viewports.</summary>
     internal sealed class BufferedPanel : Panel, IThemeAware
     {

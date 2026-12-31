@@ -48,13 +48,15 @@ namespace MemGuard.UI
         private ToolStripMenuItem _miClean;
         private ToolStripMenuItem _miAuto;
         private ToolStripMenuItem _miGame;
-        private ToolStripMenuItem _miProject;
         private ToolStripMenuItem _miExit;
         private Icon _appIcon;
         private VirtualMemoryInfo _vmInfo;
         private bool _vmFetching;
         private DateTime _vmFetchedAt = DateTime.MinValue;
         private System.Windows.Forms.Timer _vmTimer;
+        private System.Windows.Forms.Timer _startupUpdateTimer;
+        private bool _startupUpdateCheckScheduled;
+        private bool _startupUpdateCheckStarted;
         private long _ambientUntilTicks;
         private float _ambientAccum;
 
@@ -178,6 +180,8 @@ namespace MemGuard.UI
             _vmTimer.Interval = 1600;
             _vmTimer.Tick += OnVmTimerTick;
             _vmTimer.Start();
+            // Only check when the window is actually being opened; a minimized-to-tray login/start must not pop a dialog.
+            if (!startHidden) ScheduleStartupUpdateCheck();
 
             if (startHidden)
             {
@@ -576,6 +580,71 @@ namespace MemGuard.UI
             Close();
         }
 
+        // ---- One-shot startup update check (manual "检测更新" remains available) ----
+        internal bool IsStartupUpdateCheckEnabled()
+        {
+            try { return _engine.GetConfig().AutoUpdateCheck; }
+            catch (Exception) { return true; }
+        }
+
+        internal void SetStartupUpdateCheckEnabled(bool enabled)
+        {
+            try { _engine.SetAutoUpdateCheck(enabled); }
+            catch (Exception ex) { UiLog.Error("保存启动自动检测更新设置失败", ex); }
+            try { if (_settings != null) _settings.SyncAutoUpdateCheckFromEngine(); } catch (Exception) { }
+        }
+
+        private void ScheduleStartupUpdateCheck()
+        {
+            if (_startupUpdateCheckScheduled) return;
+            _startupUpdateCheckScheduled = true;
+            if (!IsStartupUpdateCheckEnabled()) return;
+            System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+            timer.Interval = 2200;
+            timer.Tick += delegate(object sender, EventArgs e)
+            {
+                timer.Stop();
+                try { timer.Dispose(); } catch (Exception) { }
+                if (ReferenceEquals(_startupUpdateTimer, timer)) _startupUpdateTimer = null;
+                StartStartupUpdateCheck();
+            };
+            _startupUpdateTimer = timer;
+            timer.Start();
+        }
+
+        private void StartStartupUpdateCheck()
+        {
+            if (_startupUpdateCheckStarted || _exitRequested || IsDisposed) return;
+            if (!IsStartupUpdateCheckEnabled()) return;
+            _startupUpdateCheckStarted = true;
+            try
+            {
+                ThreadPool.QueueUserWorkItem(delegate(object state)
+                {
+                    UpdateCheckResult res = null;
+                    try { res = UpdateChecker.Check(UpdateChecker.CurrentVersion); }
+                    catch (Exception) { res = null; }
+                    if (res == null || !res.Success || !res.HasUpdate) return;
+                    try
+                    {
+                        if (IsDisposed || !IsHandleCreated) return;
+                        BeginInvoke(new MethodInvoker(delegate()
+                        {
+                            try
+                            {
+                                if (IsDisposed || _exitRequested) return;
+                                if (!IsStartupUpdateCheckEnabled()) return;
+                                UpdateDialog.Show(this, res);
+                            }
+                            catch (Exception ex) { UiLog.Error("显示启动更新提示失败", ex); }
+                        }));
+                    }
+                    catch (Exception) { }
+                });
+            }
+            catch (Exception ex) { UiLog.Error("启动自动检测更新失败", ex); }
+        }
+
         internal void RequestExit()
         {
             _exitRequested = true;
@@ -685,15 +754,6 @@ namespace MemGuard.UI
                 SetManualGameMode(!cur);
                 SyncTrayMenu();
             };
-            _miProject = new ToolStripMenuItem("项目地址（GitHub）");
-            _miProject.Click += delegate
-            {
-                string err;
-                if (!UpdateChecker.TryOpenUrl(UpdateChecker.ProjectUrl, out err))
-                {
-                    try { MessageBox.Show(this, "无法打开浏览器：" + err + "\n请手动访问：" + UpdateChecker.ProjectUrl, "项目地址", MessageBoxButtons.OK, MessageBoxIcon.Information); } catch (Exception) { }
-                }
-            };
             _miExit = new ToolStripMenuItem("退出");
             _miExit.Click += delegate { RequestExit(); };
 
@@ -703,7 +763,6 @@ namespace MemGuard.UI
             _trayMenu.Items.Add(_miAuto);
             _trayMenu.Items.Add(_miGame);
             _trayMenu.Items.Add(new ToolStripSeparator());
-            _trayMenu.Items.Add(_miProject);
             _trayMenu.Items.Add(_miExit);
             _trayMenu.Opening += delegate { SyncTrayMenu(); };
 
@@ -1040,6 +1099,7 @@ namespace MemGuard.UI
             try { Animator.Frame -= OnAnimatorFrame; } catch (Exception) { }
             try { if (_timer != null) { _timer.Stop(); _timer.Dispose(); } } catch (Exception) { }
             try { if (_vmTimer != null) { _vmTimer.Stop(); _vmTimer.Dispose(); } } catch (Exception) { }
+            try { if (_startupUpdateTimer != null) { _startupUpdateTimer.Stop(); _startupUpdateTimer.Dispose(); _startupUpdateTimer = null; } } catch (Exception) { }
             DisposeTray();
             base.OnFormClosed(e);
         }

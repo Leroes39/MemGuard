@@ -246,6 +246,9 @@ namespace MemGuard.UI
             _proGameToggle.CheckedChanged += OnGameToggleChanged;
             _proGameToggle.TabIndex = 4;
             Controls.Add(_proGameToggle);
+            // Hidden until LayoutChildren positions it for professional mode. Without this the toggle can briefly (or,
+            // when the parent chain is not yet visible, persistently) appear at its default (0,0) position in simple mode.
+            _proGameToggle.Visible = false;
             _exit.TabIndex = 6;
             Animator.Frame += OnFrame;
         }
@@ -359,6 +362,12 @@ namespace MemGuard.UI
             LayoutChildren();
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) LayoutChildren();
+        }
+
         /// <summary>Rounds only the sidebar's outer-left corners concentrically with the 18px window curve (5px frame + 13px radius). The right edge stays square and flush with the title bar and page host, avoiding a notch at their seams. Maximized windows stay square/edge-to-edge.</summary>
         private void UpdateRoundedRegion()
         {
@@ -422,7 +431,9 @@ namespace MemGuard.UI
                     RectangleF card = ProGameCardRect(ClientSize.Width / Theme.S);
                     _proGameToggle.Bounds = Theme.R(card.Right - 12f - 46f, card.Y + 10f, 46f, 26f);
                 }
-                if (_proGameToggle.Visible != showGame) _proGameToggle.Visible = showGame;
+                // Always assign instead of comparing with Visible: while a parent is not visible, the Visible getter
+                // returns false even when the control's own state is true, which previously skipped hiding it at startup.
+                _proGameToggle.Visible = showGame;
             }
             PositionIndicator();
         }

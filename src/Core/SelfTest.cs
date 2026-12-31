@@ -158,6 +158,7 @@ namespace MemGuard.Core
             c.TrimSystemCache = false;
             c.AllowTrimGameProcesses = true;
             c.StartMinimized = true;
+            c.AutoUpdateCheck = false;
             c.LightMinWorkingSetMB = 200;
             c.DeepMinWorkingSetMB = 80;
             c.GameProcesses = new string[] { "nightreign", "my game", "r5apex" };
@@ -172,11 +173,12 @@ namespace MemGuard.Core
             Assert(loaded.RunAsAdmin == false && ConfigStore.PeekRunAsAdmin() == false, "管理员模式字段/启动偏好读取失败");
             Assert(loaded.OfficeThresholdPercent == 71 && loaded.GameThresholdPercent == 83 && loaded.CriticalThresholdPercent == 95, "阈值往返失败");
             Assert(loaded.MinAvailableMB == 1234 && loaded.CriticalMinAvailableMB == 567 && loaded.ThresholdCooldownSeconds == 77, "可用阈值/冷却往返失败");
-            Assert(!loaded.PreGameClean && !loaded.TrimSystemCache && loaded.AllowTrimGameProcesses && loaded.StartMinimized, "高级开关往返失败");
+            Assert(!loaded.PreGameClean && !loaded.TrimSystemCache && loaded.AllowTrimGameProcesses && loaded.StartMinimized && !loaded.AutoUpdateCheck, "高级开关往返失败");
             Assert(loaded.LightMinWorkingSetMB == 200 && loaded.DeepMinWorkingSetMB == 80, "工作集阈值往返失败");
             Assert(loaded.GameProcesses.Length == 3 && loaded.GameProcesses[1] == "my game", "游戏名单往返失败");
             Assert(loaded.ExtraExcluded.Length == 1 && loaded.ExtraExcluded[0] == "special app", "排除名单往返失败");
             string raw = File.ReadAllText(AppPaths.ConfigFile, Encoding.UTF8);
+            Assert(raw.Contains("AutoUpdateCheck"), "启动自动检测开关应写入配置文件");
             Assert(raw.Contains("\n") && raw.Contains("TriggerMode") && raw.Contains("nightreign"), "配置文件格式不符合预期");
         }
 

@@ -141,6 +141,7 @@ namespace MemGuard.Core
                 c.TrimSystemCache = GetBool(obj, "TrimSystemCache", c.TrimSystemCache);
                 c.AllowTrimGameProcesses = GetBool(obj, "AllowTrimGameProcesses", c.AllowTrimGameProcesses);
                 c.StartMinimized = GetBool(obj, "StartMinimized", c.StartMinimized);
+                c.AutoUpdateCheck = GetBool(obj, "AutoUpdateCheck", c.AutoUpdateCheck);
                 c.LightMinWorkingSetMB = GetInt(obj, "LightMinWorkingSetMB", c.LightMinWorkingSetMB);
                 c.DeepMinWorkingSetMB = GetInt(obj, "DeepMinWorkingSetMB", c.DeepMinWorkingSetMB);
                 c.GameProcesses = GetStringArray(obj, "GameProcesses", c.GameProcesses);
@@ -256,6 +257,7 @@ namespace MemGuard.Core
             AppendBool(sb, "TrimSystemCache", c.TrimSystemCache, true);
             AppendBool(sb, "AllowTrimGameProcesses", c.AllowTrimGameProcesses, true);
             AppendBool(sb, "StartMinimized", c.StartMinimized, true);
+            AppendBool(sb, "AutoUpdateCheck", c.AutoUpdateCheck, true);
             AppendInt(sb, "LightMinWorkingSetMB", c.LightMinWorkingSetMB, true);
             AppendInt(sb, "DeepMinWorkingSetMB", c.DeepMinWorkingSetMB, true);
             AppendStringArray(sb, "GameProcesses", c.GameProcesses, true);

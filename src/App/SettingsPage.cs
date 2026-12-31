@@ -77,6 +77,7 @@ namespace MemGuard.UI
         private readonly ToggleSwitch _startMinimized;
         private readonly ToggleSwitch _trimSystemCache;
         private readonly ToggleSwitch _autoStart;
+        private readonly ToggleSwitch _autoUpdate;
         private readonly DarkTextBox _gameProcesses;
         private readonly DarkTextBox _extraExcluded;
         private readonly DarkTextBox _focusApps;
@@ -146,6 +147,9 @@ namespace MemGuard.UI
             _trimSystemCache = MakeToggle("深度整理时裁剪系统文件缓存", "需要管理员权限；可能让系统短时间重新读盘，通常影响很小");
             _autoStart = MakeToggle("开机自动启动", "管理员模式使用计划任务；受限模式使用当前用户启动项；移动文件夹后需重新勾选");
             _autoStart.CheckedChanged += OnAutoStartToggled;
+            _autoUpdate = MakeToggle("自动检测更新", "启动软件时自动检测更新；关闭后仍可手动检测");
+            _autoUpdate.AccessibleDescription = "开启「自动检测更新」后，启动软件时自动检测更新（每次启动一次）；关闭后仍可手动检测";
+            _autoUpdate.CheckedChanged += OnAutoUpdateToggled;
             _preGameClean.CheckedChanged += OnFieldChanged;
             _autoDetectGames.CheckedChanged += OnFieldChanged;
             _allowTrimGames.CheckedChanged += OnFieldChanged;
@@ -194,7 +198,7 @@ namespace MemGuard.UI
             _btnCheckUpdate.FontSize = 12f;
             _btnCheckUpdate.Surface = SurfaceKind.Card;
             _btnCheckUpdate.AccessibleName = "检测更新";
-            _btnCheckUpdate.AccessibleDescription = "手动访问 GitHub Releases 检查是否有新版本；仅在点击时联网，不自动检查";
+            _btnCheckUpdate.AccessibleDescription = "手动访问 GitHub Releases 检查是否有新版本；启动时也会自动检测一次（可在下方「自动检测更新」开关关闭）";
             _btnCheckUpdate.Click += OnCheckUpdateClick;
 
             // Add to scroll canvas in a friendly Tab order.
@@ -217,6 +221,7 @@ namespace MemGuard.UI
             AddScrollControl(_startMinimized);
             AddScrollControl(_trimSystemCache);
             AddScrollControl(_autoStart);
+            AddScrollControl(_autoUpdate);
             AddScrollControl(_btnOpenDir);
             AddScrollControl(_btnCheckUpdate);
             AddScrollControl(_btnProject);
@@ -756,6 +761,7 @@ namespace MemGuard.UI
             _vmUserPicked = false;
             if (!_vmApplying) RefreshVmStateFromInfo();
             UpdateVmControls();
+            SyncAutoUpdateCheckFromEngine();
             ComputePageLayout();
         }
 
@@ -814,6 +820,7 @@ namespace MemGuard.UI
                 _allowTrimGames.Checked = cfg.AllowTrimGameProcesses;
                 _startMinimized.Checked = cfg.StartMinimized;
                 _trimSystemCache.Checked = cfg.TrimSystemCache;
+                _autoUpdate.Checked = cfg.AutoUpdateCheck;
                 _gameProcesses.SetTextSilent(JoinNames(cfg.GameProcesses));
                 _extraExcluded.SetTextSilent(JoinNames(cfg.ExtraExcluded));
                 _focusApps.SetTextSilent(JoinNames(cfg.FocusApps));
@@ -842,6 +849,7 @@ namespace MemGuard.UI
             cfg.AllowTrimGameProcesses = _allowTrimGames.Checked;
             cfg.StartMinimized = _startMinimized.Checked;
             cfg.TrimSystemCache = _trimSystemCache.Checked;
+            cfg.AutoUpdateCheck = _autoUpdate.Checked;
             cfg.GameProcesses = new string[] { _gameProcesses.Text ?? "" };
             cfg.ExtraExcluded = new string[] { _extraExcluded.Text ?? "" };
             cfg.FocusApps = new string[] { _focusApps.Text ?? "" };
@@ -892,6 +900,37 @@ namespace MemGuard.UI
                 UiLog.Error("读取推荐默认值失败", ex);
                 SetFeedback("读取推荐默认值失败：" + ex.Message, FeedbackKind.Error, 0);
             }
+        }
+
+        private void OnAutoUpdateToggled(object sender, EventArgs e)
+        {
+            if (_loading) return;
+            bool enable = _autoUpdate.Checked;
+            try
+            {
+                Host.SetStartupUpdateCheckEnabled(enable);
+                SetFeedback(enable ? "已开启启动时自动检测更新（每次启动检测一次）" : "已关闭启动时自动检测更新（仍可手动检测）", FeedbackKind.Saved, 2800);
+                Invalidate();
+            }
+            catch (Exception ex)
+            {
+                UiLog.Error("保存启动自动检测更新设置失败", ex);
+                try { _loading = true; _autoUpdate.Checked = !enable; _loading = false; } catch (Exception) { }
+                SetFeedback("保存失败：" + ex.Message, FeedbackKind.Error, 0);
+            }
+        }
+
+        internal void SyncAutoUpdateCheckFromEngine()
+        {
+            try
+            {
+                bool enable = Host.Engine.GetConfig().AutoUpdateCheck;
+                if (_autoUpdate.Checked == enable) return;
+                _loading = true;
+                try { _autoUpdate.Checked = enable; } finally { _loading = false; }
+                Invalidate();
+            }
+            catch (Exception) { }
         }
 
         private void OnAutoStartToggled(object sender, EventArgs e)
@@ -1745,7 +1784,7 @@ namespace MemGuard.UI
                     cy = cardTop + h + 14f;
                 }
 
-                // ================= Card 5: 项目与更新（v1.4.0） =================
+                // ================= Card 5: 项目与更新（含「自动检测更新」开关） =================
                 {
                     List<Action<Graphics>> body = new List<Action<Graphics>>();
                     float cardTop = cy;
@@ -1754,9 +1793,9 @@ namespace MemGuard.UI
                     ry += 22f;
                     OpEllipsis(body, "项目地址：" + UpdateChecker.ProjectUrl, innerX, ry, innerW, 17f, 11.2f, FontStyle.Regular, Theme.TextSoft, StringAlignment.Near);
                     ry += 20f;
-            OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 仅点击「检测更新」时访问 GitHub Releases；发现新版会自动下载安装包，点「立即安装」才升级。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
+                    OpEllipsis(body, "开发：路人酒九 & 鲸宝 ｜ 启动时自动检测一次更新（下方「自动检测更新」开关可关闭）；发现新版自动下载安装包，点「立即安装」才升级。", innerX, ry, innerW, 17f, 10.8f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
                     ry += 24f;
-            string ustatus = string.IsNullOrEmpty(_updateStatus) ? "点击「检测更新」查看新版本；发现新版后更新窗口会自动下载安装包，点「立即安装」才退出并升级。" : _updateStatus;
+                    string ustatus = string.IsNullOrEmpty(_updateStatus) ? "启动软件时会自动检测一次更新（可在下方「自动检测更新」开关关闭），也可点击「检测更新」按钮；发现新版后更新窗口会自动下载安装包，点「立即安装」才退出并升级。" : _updateStatus;
                     Color ucol = _updateError ? Theme.WarningSoft : (_updateHasNew ? Theme.SuccessText : Theme.TextSoft);
                     Font uf = Theme.F(11.2f, _updateHasNew ? FontStyle.Bold : FontStyle.Regular);
                     List<string> ulines = Theme.Wrap(g, ustatus, uf, innerW);
@@ -1769,16 +1808,35 @@ namespace MemGuard.UI
                     }
                     ry += ucount * 16.5f + 12f;
                     float ubw = 128f, ubh = 34f, ugap = 8f;
-                    SetControlRect(_btnCheckUpdate, innerX, ry, ubw, ubh);
-                    SetControlRect(_btnProject, innerX + ubw + ugap, ry, ubw, ubh);
-                    ry += ubh + 8f;
-                    float uh = ry + 6f - cardTop;
+                    float rowY = ry;
+                    SetControlRect(_btnCheckUpdate, innerX, rowY, ubw, ubh);
+                    SetControlRect(_btnProject, innerX + ubw + ugap, rowY, ubw, ubh);
+                    // 「自动检测更新」直接放在「项目地址」按钮右侧，与更新操作同一行；修改立即保存。
+                    float toggleW = 46f, toggleH = 26f;
+                    float afterButtons = innerX + ubw + ugap + ubw;
+                    float sepX = afterButtons + 11f;
+                    Font nlFont = Theme.F(12f, FontStyle.Regular);
+                    string autoLabel = "自动检测更新";
+                    SizeF alSize = Theme.Measure(g, autoLabel, nlFont);
+                    float labelX = sepX + 11f;
+                    float toggleX = labelX + alSize.Width + 8f;
+                    float toggleY = rowY + (ubh - toggleH) / 2f;
+                    float labelY = toggleY + (toggleH - alSize.Height) / 2f;
+                    SetControlRect(_autoUpdate, toggleX, toggleY, toggleW, toggleH);
+                    body.Add(delegate(Graphics gl)
+                    {
+                        using (Pen sp = new Pen(Theme.Alpha(Theme.Border, 220), 1f)) gl.DrawLine(sp, sepX, rowY + 5f, sepX, rowY + ubh - 5f);
+                        Theme.Draw(gl, autoLabel, nlFont, Theme.Text, labelX, labelY);
+                    });
+                    float hintY = rowY + ubh + 10f;
+                    OpEllipsis(body, "开启后，启动软件时自动检测更新；关闭后仍可手动检测。", innerX, hintY, innerW, 17f, 10.6f, FontStyle.Regular, Theme.Muted, StringAlignment.Near);
+                    ry = hintY + 18f;
+                    float uh = ry + 8f - cardTop;
                     OpCard(_ops, x, cardTop, cw, uh);
-            OpHeader(_ops, x, cardTop, cw, IconKind.Refresh, Theme.Accent2, "项目与更新", "手动检测更新；仅在点击后访问 GitHub，发现新版自动下载安装包");
+                    OpHeader(_ops, x, cardTop, cw, IconKind.Refresh, Theme.Accent2, "项目与更新", "启动时自动检测一次更新（可关闭），也可手动检测；发现新版自动下载安装包");
                     _ops.AddRange(body);
                     cy = cardTop + uh + 14f;
                 }
-
                 // Footnote (honesty boundary)
                 {
                     Font nf = Theme.F(10.8f, FontStyle.Regular);
@@ -1792,7 +1850,7 @@ namespace MemGuard.UI
                     cy = ny + lines.Count * 16f + 12f;
                 }
             }
-            _contentH = cy;
+            _contentH = cy + 14f;
             _cacheDirty = true;
         }
 

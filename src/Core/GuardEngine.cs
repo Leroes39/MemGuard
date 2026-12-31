@@ -170,6 +170,16 @@ namespace MemGuard.Core
             _log.Info(enabled ? "手动游戏模式已开启" : "手动游戏模式已关闭");
         }
 
+        /// <summary>Persists the startup auto-check preference. It only affects the next app launch; manual checks remain available.</summary>
+        public void SetAutoUpdateCheck(bool enabled)
+        {
+            AppConfig cfg = GetConfig();
+            if (cfg.AutoUpdateCheck == enabled) return;
+            cfg.AutoUpdateCheck = enabled;
+            ApplyConfig(cfg);
+            _log.Info(enabled ? "已开启启动时自动检测更新（每次启动检测一次）" : "已关闭启动时自动检测更新（仍可手动检测）");
+        }
+
         public string[] GetLogTail(int maxLines)
         {
             return _log.GetTail(maxLines);

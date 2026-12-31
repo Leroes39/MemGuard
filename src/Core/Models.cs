@@ -99,6 +99,7 @@ namespace MemGuard.Core
         public bool TrimSystemCache = true;
         public bool AllowTrimGameProcesses = false;
         public bool StartMinimized = false;
+        public bool AutoUpdateCheck = true; // default: automatically check for updates once when the main window opens (manual check always available)
         public int LightMinWorkingSetMB = 120;
         public int DeepMinWorkingSetMB = 50;
         public string[] GameProcesses = new string[] { "nightreign", "r5apex", "r5apex_dx12", "eldenring" };
